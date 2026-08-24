@@ -10,6 +10,8 @@ This is the no-code Foundry portal half of the lab. The repository currently mai
 
 - [Two-step exercise](#two-step-exercise)
 - [Preloaded Data Pack](#preloaded-data-pack)
+- [Foundry IQ portal setup](#foundry-iq-portal-setup)
+- [Reusable knowledge base mapping](#reusable-knowledge-base-mapping)
 - [Iteration 1 — The Grounded Advisor](#iteration-1--the-grounded-advisor)
   - [Iteration 1 portal build](#iteration-1-portal-build)
   - [Gate 1](#gate-1)
@@ -39,7 +41,30 @@ The simulated data is already available in [`data/`](./data/). See the [data fol
 - [`orders.csv`](./data/orders.csv)
 - [`past-tickets.csv`](./data/past-tickets.csv)
 
-Use these files directly when uploading knowledge to Foundry portal agents. In the pro-code track, treat them as seed assets for Foundry IQ / Foundry tools rather than as runtime files read by Python code.
+Use the mapped files below as Foundry IQ knowledge sources for Foundry portal agents; use the sample complaints as playground inputs. In the pro-code track, treat them as seed assets for Foundry IQ / Foundry tools rather than as runtime files read by Python code.
+
+## Foundry IQ portal setup
+
+Foundry IQ knowledge bases require Azure AI Search. Portal support for Foundry IQ and Azure AI Search agentic-retrieval features may be preview-only, and labels can vary by tenant, subscription, or portal version, so treat the steps below as the intended flow rather than exact UI text.
+
+1. In the new Microsoft Foundry experience, open your project.
+2. Go to **Build → Knowledge**.
+3. Create or connect an Azure AI Search service that supports agentic retrieval.
+4. Add one Foundry IQ knowledge source for each lab file listed in the [mapping table](#reusable-knowledge-base-mapping).
+5. Create named, single-purpose Foundry IQ knowledge bases. For this lab, each knowledge base should contain only its listed source to preserve specialist-agent boundaries.
+6. Write each knowledge base description for runtime use: describe what the agent should retrieve from that source and when it should use it.
+7. Configure retrieval behavior for the source type and scenario, including agentic retrieval options when available.
+8. Save the knowledge base.
+9. From **Build → Agents**, open the relevant agent, connect it to the appropriate Foundry IQ knowledge base, and validate the grounding behavior in the playground.
+
+## Reusable knowledge base mapping
+
+| Foundry IQ knowledge base | Source file | Attach to agents | Runtime description focus |
+|---|---|---|---|
+| `Returns Policy KB` | [`data/returns-policy.md`](./data/returns-policy.md) | `Complaint Advisor`, `Policy Agent` | Return-window, refund, exchange, exception, and approval rules with clause references |
+| `Tone of Voice KB` | [`data/tone-of-voice.md`](./data/tone-of-voice.md) | `Complaint Advisor`, `Response Writer Agent` | Customer-facing tone, empathy, apology, and reply-style guidance |
+| `Orders KB` | [`data/orders.csv`](./data/orders.csv) | `Order Lookup Agent` | Order ID, item, purchase date, delivery status, price, and customer facts |
+| `Past Tickets KB` | [`data/past-tickets.csv`](./data/past-tickets.csv) | `History Agent` | Prior complaint patterns, resolutions, goodwill decisions, and repeat-customer context |
 
 ---
 
@@ -60,9 +85,9 @@ Create a single `Complaint Advisor` agent that a support rep can paste a complai
 2. Name: `Complaint Advisor`.
 3. Model: large model deployment, for example `gpt-4o`.
 4. Instructions: use the [`complaint_advisor.md`](./pro-code/prompts/complaint_advisor.md) prompt.
-5. Knowledge: upload:
-   - [`data/returns-policy.md`](./data/returns-policy.md)
-   - [`data/tone-of-voice.md`](./data/tone-of-voice.md)
+5. Knowledge: using the [Foundry IQ portal setup](#foundry-iq-portal-setup), create and attach:
+   - [`Returns Policy KB`](#reusable-knowledge-base-mapping) from [`data/returns-policy.md`](./data/returns-policy.md)
+   - [`Tone of Voice KB`](#reusable-knowledge-base-mapping) from [`data/tone-of-voice.md`](./data/tone-of-voice.md)
 6. Test in the playground with [`data/sample-complaints.md`](./data/sample-complaints.md).
 
 ## Gate 1
@@ -91,8 +116,8 @@ complaintText -> Intake Agent -> Policy Agent -> Response Writer Agent -> finalR
 | Agent | Model | Knowledge | Prompt | Purpose |
 |---|---|---|---|---|
 | `Intake Agent` | small | none | [`intake_agent.md`](./pro-code/prompts/intake_agent.md) | classify complaint and extract order ID |
-| `Policy Agent` | small | [`data/returns-policy.md`](./data/returns-policy.md) | [`policy_agent.md`](./pro-code/prompts/policy_agent.md) | decide what the policy permits |
-| `Response Writer Agent` | large | [`data/tone-of-voice.md`](./data/tone-of-voice.md) | [`response_writer_agent.md`](./pro-code/prompts/response_writer_agent.md) | draft final customer reply |
+| `Policy Agent` | small | Attach [`Returns Policy KB`](#reusable-knowledge-base-mapping) from [`data/returns-policy.md`](./data/returns-policy.md) | [`policy_agent.md`](./pro-code/prompts/policy_agent.md) | decide what the policy permits |
+| `Response Writer Agent` | large | Attach [`Tone of Voice KB`](#reusable-knowledge-base-mapping) from [`data/tone-of-voice.md`](./data/tone-of-voice.md) | [`response_writer_agent.md`](./pro-code/prompts/response_writer_agent.md) | draft final customer reply |
 
 ## Iteration 2 workflow variables
 
@@ -136,19 +161,19 @@ Resolution
 | Agent | Model | Knowledge | Prompt | Purpose |
 |---|---|---|---|---|
 | `Intake Agent` | small | none | [`intake_agent.md`](./pro-code/prompts/intake_agent.md) | classify and extract |
-| `Order Lookup Agent` | small | [`data/orders.csv`](./data/orders.csv) | [`order_lookup_agent.md`](./pro-code/prompts/order_lookup_agent.md) | retrieve order facts only |
-| `Policy Agent` | small | [`data/returns-policy.md`](./data/returns-policy.md) | [`policy_agent.md`](./pro-code/prompts/policy_agent.md) | determine permitted remedy |
-| `History Agent` | small | [`data/past-tickets.csv`](./data/past-tickets.csv) | [`history_agent.md`](./pro-code/prompts/history_agent.md) | find similar resolved cases |
+| `Order Lookup Agent` | small | Attach [`Orders KB`](#reusable-knowledge-base-mapping) from [`data/orders.csv`](./data/orders.csv) | [`order_lookup_agent.md`](./pro-code/prompts/order_lookup_agent.md) | retrieve order facts only |
+| `Policy Agent` | small | Attach [`Returns Policy KB`](#reusable-knowledge-base-mapping) from [`data/returns-policy.md`](./data/returns-policy.md) | [`policy_agent.md`](./pro-code/prompts/policy_agent.md) | determine permitted remedy |
+| `History Agent` | small | Attach [`Past Tickets KB`](#reusable-knowledge-base-mapping) from [`data/past-tickets.csv`](./data/past-tickets.csv) | [`history_agent.md`](./pro-code/prompts/history_agent.md) | find similar resolved cases |
 | `Resolution Agent` | large | none | [`resolution_agent.md`](./pro-code/prompts/resolution_agent.md) | recommend action and approval flag |
-| `Response Writer Agent` | large | [`data/tone-of-voice.md`](./data/tone-of-voice.md) | [`response_writer_agent.md`](./pro-code/prompts/response_writer_agent.md) | write final reply |
+| `Response Writer Agent` | large | Attach [`Tone of Voice KB`](#reusable-knowledge-base-mapping) from [`data/tone-of-voice.md`](./data/tone-of-voice.md) | [`response_writer_agent.md`](./pro-code/prompts/response_writer_agent.md) | write final reply |
 
 ## Parallel fan-out
 
 After Intake, connect the same Intake output to all three lookup branches:
 
-- Order Lookup, grounded in [`data/orders.csv`](./data/orders.csv)
-- Policy, grounded in [`data/returns-policy.md`](./data/returns-policy.md)
-- History, grounded in [`data/past-tickets.csv`](./data/past-tickets.csv)
+- Order Lookup, grounded in [`data/orders.csv`](./data/orders.csv) through [`Orders KB`](#reusable-knowledge-base-mapping)
+- Policy, grounded in [`data/returns-policy.md`](./data/returns-policy.md) through [`Returns Policy KB`](#reusable-knowledge-base-mapping)
+- History, grounded in [`data/past-tickets.csv`](./data/past-tickets.csv) through [`Past Tickets KB`](#reusable-knowledge-base-mapping)
 
 Do **not** chain them. They should overlap in the trace.
 
