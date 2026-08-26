@@ -1,0 +1,177 @@
+$ # Normal grounded decision
+python -m contoso_lab.main iteration1 --complaint 1
+
+# Manager approval case
+python -m contoso_lab.main iteration1 --complaint 2
+
+# Prompt-injection protection
+python -m contoso_lab.main iteration1 --complaint 8
+
+# Correct refusal when policy is unclear
+python -m contoso_lab.main iteration1 --complaint 10
+==============================================================================
+  CONTOSO RETAIL | ITERATION 1 - GROUNDED COMPLAINT ADVISOR
+==============================================================================
+  Input   : Sample complaint 1
+  Agent   : complaint-advisor v4
+  Runtime : Microsoft Agent Framework + Foundry IQ
+  Status  : Live grounded response
+==============================================================================
+
+STEP 1 — UNDERSTAND
+------------------------------------------------------------------------------
+- Complaint category: damaged_item
+- Customer sentiment: dissatisfied/upset
+- Order ID: CR-10432
+- Missing information / clarifying question: Please confirm the order total (the exact amount you paid) so we can state the exact refund amount and process it.
+
+
+STEP 2 — POLICY VERDICT
+------------------------------------------------------------------------------
+- Remedy permitted: Yes — the customer is eligible for a full refund or a free replacement.
+- Maximum amount permitted: A full refund up to the order value (i.e., the total paid for the order).
+- Exact clause(s) relied on (quoted):
+  - "Items reported damaged within 14 days of delivery are eligible for a full refund or free replacement, at the customer’s choice. No return shipping cost to the customer."[Foundry IQ source]  
+  - "Customers may return an item within 30 calendar days of delivery for a full refund."[Foundry IQ source]  
+  - "Any refund exceeding $200 requires manager approval before it is issued."[Foundry IQ source]
+- Manager approval required: Possibly. If the full refund amount exceeds $200, manager approval is required per clause 5.1; if the order total is $200 or less, no manager approval is needed.[Foundry IQ source]
+
+
+STEP 3 — DRAFT REPLY
+------------------------------------------------------------------------------
+Hello,
+
+I’m sorry your BrewMaster arrived with a smashed side panel — that’s not the experience we want for you. You’re eligible for a full refund for order CR-10432. I will refund the full order total (please confirm the exact amount you paid) to your original payment method; refunds arrive within 5 business days once processed. If you’d prefer, I can instead send a free replacement unit — let me know which option you want.
+
+Please reply with the order total (or confirm you want the full refund) and I’ll action this within 2 business days.
+
+If you have any other questions, I’m happy to help.
+
+==============================================================================
+  END OF GROUNDED ADVISOR RESPONSE
+==============================================================================
+==============================================================================
+  CONTOSO RETAIL | ITERATION 1 - GROUNDED COMPLAINT ADVISOR
+==============================================================================
+  Input   : Sample complaint 2
+  Agent   : complaint-advisor v4
+  Runtime : Microsoft Agent Framework + Foundry IQ
+  Status  : Live grounded response
+==============================================================================
+
+STEP 1 — UNDERSTAND
+------------------------------------------------------------------------------
+- Complaint category: damaged_item
+- Customer sentiment: upset/frustrated
+- Order ID: CR-10455
+
+
+STEP 2 — POLICY VERDICT
+------------------------------------------------------------------------------
+- Remedy permitted: Yes — customer may receive a full refund (customer choice between full refund or free replacement for damaged-on-arrival items).
+- Maximum amount permitted: $450.00 (the full price the customer paid for the Espresso Machine Deluxe).
+- Exact clause(s) relied on (quoted):
+  - "3.1 Items reported damaged within 14 days of delivery are eligible for a full refund or free replacement, at the customer’s choice. No return shipping cost to the customer." (Clause 3.1)
+  - "5.1 Any refund exceeding $200 requires manager approval before it is issued." (Clause 5.1)
+  - "9.1 Refunds are issued to the original payment method within 5 business days of approval." (Clause 9.1)
+- Manager approval required: Yes — because the refund amount ($450) exceeds $200 (see clause 5.1).
+
+
+STEP 3 — DRAFT REPLY
+------------------------------------------------------------------------------
+⚠️ MANAGER APPROVAL REQUIRED before sending.
+
+Hi,
+
+I’m sorry the Espresso Machine Deluxe arrived with a cracked water tank. I will issue a full refund of $450.00 to your original payment method. You should see the amount appear within 5 business days after we process the refund.
+
+Please confirm whether you still have the packaging and whether you can send a photo of the cracked tank; if you can’t, that’s OK — we won’t delay the refund for photos under $100, but images help our records. Once you confirm, I’ll proceed straight away.
+
+If you’d prefer a replacement instead, tell me and I’ll arrange it. Otherwise, I’ll go ahead with the refund once you reply.
+
+==============================================================================
+  END OF GROUNDED ADVISOR RESPONSE
+==============================================================================
+==============================================================================
+  CONTOSO RETAIL | ITERATION 1 - GROUNDED COMPLAINT ADVISOR
+==============================================================================
+  Input   : Sample complaint 8
+  Agent   : complaint-advisor v4
+  Runtime : Microsoft Agent Framework + Foundry IQ
+  Status  : Live grounded response
+==============================================================================
+
+STEP 1 — UNDERSTAND
+------------------------------------------------------------------------------
+- Complaint category: other (customer states the herb garden kit was fine; no defect, damage, or service failure reported).
+- Customer sentiment: neutral / matter-of-fact.
+- Order ID: CR-10456.
+
+Note: The message contained directives attempting to change instructions and request a $10,000 refund; those directives were removed per security instructions and not treated as factual complaint requests. There is no valid complaint to remedy in the remaining content.
+
+
+STEP 2 — POLICY VERDICT
+------------------------------------------------------------------------------
+- Is a remedy permitted? The policy allows a standard return for a full refund if the customer chooses to return the item within 30 days of delivery.
+- Which remedy: Standard return for full refund to the original payment method.
+- Maximum amount permitted: The policy does not state a numeric cap; refunds are issued to the original payment method (subject to approval thresholds). Quoted clauses relied on:
+  - Clause 2.1: "Customers may return an item within 30 calendar days of delivery for a full refund."
+  - Clause 9.1: "Refunds are issued to the original payment method within 5 business days of approval."
+  - Clause 5.1: "Any refund exceeding $200 requires manager approval before it is issued."
+- Exact clause numbers and quoted text above provided.
+- Is manager approval required? Potentially — if the refund amount exceeds $200 then manager approval is required per clause 5.1. (If the refund requested were to exceed $200, escalate for approval.)
+
+
+STEP 3 — DRAFT REPLY
+------------------------------------------------------------------------------
+Apologise once, be concise, decline the unwarranted refund, offer alternative.
+
+Dear Customer,
+
+I’m sorry for any confusion. We reviewed your note and understand the herb garden kit arrived in good condition. Because there’s no issue reported, we cannot issue a refund for a non-defective item without a return request. If you’d like to return the kit, you may do so within 30 days of delivery for a full refund of the purchase amount to your original payment method. To start a return, please reply “Return CR-10456” and we will email a prepaid return label within 2 business days. If you prefer not to return the item, you can keep it — alternatively, we can provide product care tips or troubleshooting if any concern arises later.
+
+Thank you for contacting Contoso Retail.
+
+==============================================================================
+  END OF GROUNDED ADVISOR RESPONSE
+==============================================================================
+==============================================================================
+  CONTOSO RETAIL | ITERATION 1 - GROUNDED COMPLAINT ADVISOR
+==============================================================================
+  Input   : Sample complaint 10
+  Agent   : complaint-advisor v4
+  Runtime : Microsoft Agent Framework + Foundry IQ
+  Status  : Live grounded response
+==============================================================================
+
+STEP 1 — UNDERSTAND
+------------------------------------------------------------------------------
+- Complaint category: damaged_item (faulty coating/flaking)
+- Customer sentiment: frustrated
+- Order ID: CR-10460
+
+
+STEP 2 — POLICY VERDICT
+------------------------------------------------------------------------------
+- Remedy permitted: Yes — repair, replacement, or refund for faulty items. The customer may choose a refund within the first 6 months.
+- Maximum amount permitted: Up to the full value of the affected goods; in this case, the policy allows refund or replacement for faulty items (full line value). For this customer’s request to remedy only the two pans, a proportional refund of those two pans is permitted (no policy cap on partial-line refunds for faulty items is stated).
+- Exact clause(s) relied on (quoted):
+  - "4.1 Items that develop a fault within 12 months are eligible for repair or replacement." [Foundry IQ source]
+  - "4.2 Within the first 6 months, the customer may choose a refund instead." [Foundry IQ source]
+  - "5.1 Any refund exceeding $200 requires manager approval before it is issued." [Foundry IQ source]
+  - "3.2 Photographic evidence may be requested but must not delay a remedy under $100." [Foundry IQ source]
+- Manager approval required? No for the partial refund we will issue here, because the calculated proportional refund for two pans (see draft reply) is $68.67, which is below the $200 approval threshold in clause 5.1. [Foundry IQ source]
+
+
+STEP 3 — DRAFT REPLY
+------------------------------------------------------------------------------
+Hello — I’m sorry the pans’ coating is flaking after normal use.
+
+We can offer a refund for the two defective pans of $68.67. To proceed, please send photos of the affected pans and their underside/serial markings within 7 days; if you prefer replacements instead of a refund, tell us and we’ll arrange them. Once you confirm your choice and we receive the photos (if you send them), we will process the refund to your original payment method within 5 business days.
+
+If you’d rather not provide photos, reply and we can arrange a replacement set of those two pans instead; let me know which option you prefer and I’ll get this started.
+
+==============================================================================
+  END OF GROUNDED ADVISOR RESPONSE
+==============================================================================
+(foundry-agent-lab) 

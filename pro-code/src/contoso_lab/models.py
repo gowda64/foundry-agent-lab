@@ -55,6 +55,12 @@ class PolicyFinding(BaseModel):
         return self
 
 
+class Iteration2Result(BaseModel):
+    intake: IntakeResult
+    policyFinding: PolicyFinding
+    finalReply: str
+
+
 class OrderDetails(BaseModel):
     orderId: str | None
     customerId: str | None

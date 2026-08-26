@@ -16,6 +16,9 @@ Return JSON ONLY. No markdown fences, no commentary. Exactly this shape:
 }
 
 Rules:
+- Preserve every decision-critical fact in summary, especially stated prices, delivery
+  dates, elapsed days, requested remedies, and whether damage was present on arrival.
+  Omit background detail before omitting any of these facts.
 - If no order ID is present, set orderId to null, needsClarification to true, and ask
   exactly one specific clarifying question. Never invent or guess an order ID.
 - Order IDs follow the format CR-#####. Extract only strings matching that pattern.

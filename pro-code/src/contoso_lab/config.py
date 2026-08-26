@@ -25,6 +25,12 @@ class Settings(BaseModel):
     foundry_project_endpoint: str | None = None
     complaint_advisor_agent_name: str = "complaint-advisor"
     complaint_advisor_agent_version: str = "4"
+    intake_agent_name: str = "intake-agent"
+    intake_agent_version: str = "3"
+    policy_agent_name: str = "policy-agent"
+    policy_agent_version: str = "4"
+    response_writer_agent_name: str = "response-writer-agent"
+    response_writer_agent_version: str = "8"
     small_model_deployment: str = "gpt-4o-mini"
     large_model_deployment: str = "gpt-4o"
     foundry_iq_knowledge_base_id: str | None = None
@@ -55,6 +61,12 @@ def get_settings() -> Settings:
         foundry_project_endpoint=os.getenv("FOUNDRY_PROJECT_ENDPOINT"),
         complaint_advisor_agent_name=os.getenv("COMPLAINT_ADVISOR_AGENT_NAME", "complaint-advisor"),
         complaint_advisor_agent_version=os.getenv("COMPLAINT_ADVISOR_AGENT_VERSION", "4"),
+        intake_agent_name=os.getenv("INTAKE_AGENT_NAME", "intake-agent"),
+        intake_agent_version=os.getenv("INTAKE_AGENT_VERSION", "3"),
+        policy_agent_name=os.getenv("POLICY_AGENT_NAME", "policy-agent"),
+        policy_agent_version=os.getenv("POLICY_AGENT_VERSION", "4"),
+        response_writer_agent_name=os.getenv("RESPONSE_WRITER_AGENT_NAME", "response-writer-agent"),
+        response_writer_agent_version=os.getenv("RESPONSE_WRITER_AGENT_VERSION", "8"),
         small_model_deployment=os.getenv("SMALL_MODEL_DEPLOYMENT", "gpt-4o-mini"),
         large_model_deployment=os.getenv("LARGE_MODEL_DEPLOYMENT", "gpt-4o"),
         foundry_iq_knowledge_base_id=os.getenv("FOUNDRY_IQ_KNOWLEDGE_BASE_ID"),

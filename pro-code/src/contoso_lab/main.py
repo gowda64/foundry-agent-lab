@@ -10,11 +10,12 @@ from .config import get_settings
 from .data_sources import load_sample_complaints, validate_seed_data_files
 from .errors import FoundryConfigurationError
 from .iteration1_grounded_advisor import run_iteration1
-from .iteration2_first_workflow import run_iteration2
+from .iteration2_first_workflow import run_iteration2_details
 from .iteration3_full_system import run_iteration3
+from .models import Iteration2Result
 
 
-_SOURCE_CITATION = re.compile(r"【[^】]*source】")
+_SOURCE_CITATION = re.compile(r"【[^】]+】")
 _WIDTH = 78
 
 
@@ -59,6 +60,43 @@ def _format_iteration1_result(result: str, complaint: str | None, agent_version:
     return "\n".join(header + formatted_lines + footer)
 
 
+def _format_iteration2_result(
+    result: Iteration2Result,
+    complaint: str | None,
+    agent_versions: tuple[str, str, str],
+) -> str:
+    complaint_label = f"Sample complaint {complaint}" if complaint else "Custom complaint"
+    intake_version, policy_version, writer_version = agent_versions
+    final_reply = _SOURCE_CITATION.sub("", result.finalReply).replace("**", "").strip()
+
+    sections = [
+        _color("=" * _WIDTH, "36"),
+        _color("  CONTOSO RETAIL | ITERATION 2 - FIRST AGENT WORKFLOW", "1;36"),
+        _color("=" * _WIDTH, "36"),
+        f"  Input    : {complaint_label}",
+        "  Workflow : Intake -> Policy -> Response Writer",
+        "  Runtime  : Microsoft Agent Framework + Foundry IQ",
+        _color("=" * _WIDTH, "36"),
+        "",
+        _color(f"[1/3] INTAKE AGENT v{intake_version} | STRUCTURED JSON", "1;36"),
+        _color("-" * _WIDTH, "36"),
+        result.intake.model_dump_json(indent=2),
+        "",
+        _color(f"[2/3] POLICY AGENT v{policy_version} | VALIDATED JSON", "1;36"),
+        _color("-" * _WIDTH, "36"),
+        result.policyFinding.model_dump_json(indent=2),
+        "",
+        _color(f"[3/3] RESPONSE WRITER v{writer_version} | CUSTOMER REPLY", "1;36"),
+        _color("-" * _WIDTH, "36"),
+        final_reply,
+        "",
+        _color("=" * _WIDTH, "36"),
+        _color("  WORKFLOW COMPLETE | 3 AGENTS | 2 VALIDATED JSON HANDOFFS", "1;36"),
+        _color("=" * _WIDTH, "36"),
+    ]
+    return "\n".join(sections)
+
+
 def load_complaint_by_number(number: str) -> str:
     settings = get_settings()
     cases = load_sample_complaints(settings.data_dir)
@@ -99,17 +137,25 @@ async def main() -> None:
     try:
         if args.iteration == "iteration1":
             result = await run_iteration1(complaint_text)
+            print(_format_iteration1_result(result, args.complaint, settings.complaint_advisor_agent_version))
         elif args.iteration == "iteration2":
-            result = await run_iteration2(complaint_text)
+            result = await run_iteration2_details(complaint_text)
+            print(
+                _format_iteration2_result(
+                    result,
+                    args.complaint,
+                    (
+                        settings.intake_agent_version,
+                        settings.policy_agent_version,
+                        settings.response_writer_agent_version,
+                    ),
+                )
+            )
         else:
             result = await run_iteration3(complaint_text, auto_approve=args.auto_approve)
+            print(result)
     except FoundryConfigurationError as exc:
         raise SystemExit(str(exc)) from exc
-
-    if args.iteration == "iteration1":
-        print(_format_iteration1_result(result, args.complaint, settings.complaint_advisor_agent_version))
-    else:
-        print(result)
 
 
 if __name__ == "__main__":

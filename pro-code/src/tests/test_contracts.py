@@ -1,6 +1,10 @@
-from contoso_lab.config import get_settings
+import asyncio
+
+from contoso_lab.config import Settings, get_settings
 from contoso_lab.data_sources import load_sample_complaints, validate_seed_data_files
+from contoso_lab.foundry_client import FoundryAgentClient
 from contoso_lab.iteration1_grounded_advisor import extract_customer_id, extract_order_id
+from contoso_lab.iteration2_first_workflow import run_iteration2_details
 from contoso_lab.iteration3_full_system import approval_required
 from contoso_lab.models import IntakeResult, OrderDetails, PolicyFinding, Recommendation
 
@@ -23,6 +27,99 @@ def test_sample_complaints_parser_loads_cases() -> None:
     assert "1" in cases
     assert "CR-10432" in cases["1"]
     assert "customerId: CUST-8801" in cases["1"]
+    assert "45 days ago" in cases["3"]
+
+
+def test_iteration2_passes_typed_results_sequentially() -> None:
+    calls: list[str] = []
+    intake = IntakeResult(
+        category="damaged_item",
+        sentiment="frustrated",
+        urgency=3,
+        orderId="CR-10432",
+        productMentioned="BrewMaster",
+        summary="BrewMaster arrived damaged and the customer requests a refund.",
+        language="en",
+        needsClarification=False,
+        clarifyingQuestion=None,
+    )
+    policy = PolicyFinding(
+        eligible=True,
+        remedy="refund",
+        maxAmount=0,
+        clause="3.1 Items reported damaged within 14 days are eligible for a full refund.",
+        requiresManagerApproval=False,
+        reasoning="Damaged item is eligible for a refund.",
+    )
+
+    class FakeClient:
+        async def run_intake(self, complaint_text: str) -> IntakeResult:
+            calls.append("intake")
+            assert complaint_text == "damaged complaint"
+            return intake
+
+        async def run_policy(self, received_intake: IntakeResult) -> PolicyFinding:
+            calls.append("policy")
+            assert received_intake is intake
+            return policy
+
+        async def write_response(
+            self,
+            received_intake: IntakeResult,
+            policy_finding: PolicyFinding,
+            order_details: OrderDetails | None = None,
+            recommendation: Recommendation | None = None,
+        ) -> str:
+            calls.append("writer")
+            assert received_intake is intake
+            assert policy_finding is policy
+            assert order_details is None
+            assert recommendation is None
+            return "Customer reply"
+
+    result = asyncio.run(run_iteration2_details("damaged complaint", FakeClient()))  # type: ignore[arg-type]
+
+    assert calls == ["intake", "policy", "writer"]
+    assert result.intake is intake
+    assert result.policyFinding is policy
+    assert result.finalReply == "Customer reply"
+
+
+def test_response_writer_handoff_excludes_internal_policy_fields() -> None:
+    captured_payload: dict[str, object] = {}
+    intake = IntakeResult(
+        category="wrong_item",
+        sentiment="frustrated",
+        urgency=3,
+        orderId="CR-10444",
+        productMentioned="StandMixer 5L",
+        summary="Customer received the wrong item.",
+        language="en",
+        needsClarification=False,
+        clarifyingQuestion=None,
+    )
+    policy = PolicyFinding(
+        eligible=True,
+        remedy="replacement",
+        maxAmount=0,
+        clause="6.1 Internal exact clause text.",
+        requiresManagerApproval=True,
+        reasoning="A replacement is permitted.",
+    )
+
+    class CapturingClient(FoundryAgentClient):
+        async def _run_agent(self, **kwargs: object) -> str:  # type: ignore[override]
+            captured_payload.update(kwargs["payload"])  # type: ignore[arg-type]
+            return "Customer-safe reply"
+
+    client = CapturingClient(Settings(foundry_project_endpoint="https://example.invalid"))
+    reply = asyncio.run(client.write_response(intake, policy))
+
+    writer_policy = captured_payload["policyFinding"]
+    assert isinstance(writer_policy, dict)
+    assert "clause" not in writer_policy
+    assert "requiresManagerApproval" not in writer_policy
+    assert reply == "Customer-safe reply"
 
 
 def test_order_and_customer_extraction_from_complaint() -> None:

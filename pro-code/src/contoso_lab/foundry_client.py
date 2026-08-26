@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 from typing import Any, Protocol, TypeVar
 
 from pydantic import BaseModel
@@ -12,6 +13,7 @@ from .errors import require_configured
 from .models import ApprovalResult, HistoryFinding, IntakeResult, OrderDetails, PolicyFinding, Recommendation
 
 TModel = TypeVar("TModel", bound=BaseModel)
+_FOUNDRY_CITATION = re.compile(r"【[^】]+】")
 
 
 def _discard_missing_ssl_cert_override() -> None:
@@ -144,7 +146,7 @@ class FoundryAgentClient:
             instructions_file="response_writer_agent.md",
             payload={
                 "intake": intake.model_dump(),
-                "policyFinding": policy_finding.model_dump(),
+                "policyFinding": policy_finding.model_dump(exclude={"clause", "requiresManagerApproval"}),
                 "orderDetails": order_details.model_dump() if order_details else None,
                 "recommendation": recommendation.model_dump() if recommendation else None,
                 "knowledgeBase": self.knowledge_base,
@@ -154,7 +156,7 @@ class FoundryAgentClient:
         )
         if not isinstance(raw, str):
             raise TypeError("Response Writer Agent must return plain text")
-        return raw
+        return _FOUNDRY_CITATION.sub("", raw).strip()
 
     async def lookup_order(self, order_id: str | None) -> OrderDetails:
         """Call the Foundry order lookup tool.
@@ -252,8 +254,22 @@ class FoundryAgentClient:
         from agent_framework.foundry import FoundryAgent
         from azure.identity import AzureCliCredential
 
-        if agent_name != "Complaint Advisor":
-            raise NotImplementedError(f"{agent_name} will be wired in Iteration 2 or 3")
+        agent_references = {
+            "Complaint Advisor": (
+                self.settings.complaint_advisor_agent_name,
+                self.settings.complaint_advisor_agent_version,
+            ),
+            "Intake Agent": (self.settings.intake_agent_name, self.settings.intake_agent_version),
+            "Policy Agent": (self.settings.policy_agent_name, self.settings.policy_agent_version),
+            "Response Writer Agent": (
+                self.settings.response_writer_agent_name,
+                self.settings.response_writer_agent_version,
+            ),
+        }
+        try:
+            published_name, published_version = agent_references[agent_name]
+        except KeyError as exc:
+            raise NotImplementedError(f"{agent_name} will be wired in Iteration 3") from exc
 
         _discard_missing_ssl_cert_override()
         _ = model_deployment
@@ -262,11 +278,17 @@ class FoundryAgentClient:
 
         agent = FoundryAgent(
             project_endpoint=self.project_endpoint,
-            agent_name=self.settings.complaint_advisor_agent_name,
-            agent_version=self.settings.complaint_advisor_agent_version,
+            agent_name=published_name,
+            agent_version=published_version,
             credential=AzureCliCredential(),
         )
-        message = str(payload["complaintText"])
+        if agent_name in {"Complaint Advisor", "Intake Agent"}:
+            message = str(payload["complaintText"])
+        else:
+            message = json.dumps(
+                {"expectedOutput": expected_shape, "input": payload},
+                ensure_ascii=False,
+            )
         result = await agent.run(message)
         if not result.text:
             raise ValueError(f"{agent_name} returned an empty response; expected {expected_shape}")

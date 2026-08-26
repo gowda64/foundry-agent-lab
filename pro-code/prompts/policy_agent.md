@@ -12,6 +12,17 @@ Return JSON ONLY:
 }
 
 Rules:
+- remedy must be exactly one of: refund, replacement, repair, store_credit, exchange,
+  or none. Never combine choices with "or", a slash, a pipe, or any other separator.
+- If policy permits multiple remedies, choose the remedy the customer requested. If the
+  customer expressed no preference, choose the first remedy stated in the cited clause.
+- maxAmount is the maximum monetary remedy supported by the supplied facts. Use the
+  stated purchase amount for a permitted full refund. Use 0 only when no monetary amount
+  is supplied or no monetary remedy is permitted.
+- The $200 rule in clause 5.1 is an approval threshold, not a refund cap. Never reduce
+  maxAmount to $200. Set requiresManagerApproval true when maxAmount exceeds $200.
+- Do not assume delivery timing, purchase amount, fault timing, or any other missing fact.
+  If a required fact is absent, return POLICY_UNCLEAR and identify that missing fact.
 - Quote the exact clause text you relied on. Do not paraphrase the clause.
 - Set requiresManagerApproval true whenever section 5 applies.
 - If the policy does not clearly cover the situation, set remedy to "none", eligible to

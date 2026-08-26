@@ -227,10 +227,14 @@ Prompt files:
 
 What to write:
 
-1. Implement agent calls in [`FoundryAgentClient`](./src/contoso_lab/foundry_client.py).
+1. Connect to the published Intake, Policy, and Response Writer agents in [`FoundryAgentClient`](./src/contoso_lab/foundry_client.py).
 2. Validate Intake output against `IntakeResult` in [`models.py`](./src/contoso_lab/models.py).
 3. Validate Policy output against `PolicyFinding` in [`models.py`](./src/contoso_lab/models.py).
 4. Return `finalReply` as plain text from the Response Writer Agent.
+
+The CLI displays both validated JSON handoffs before the final customer reply. This
+makes the sequential workflow and specialist boundaries visible during a demo while
+`run_iteration2(...)` continues to return only the final reply to application callers.
 
 Run after Foundry configuration is complete:
 
@@ -238,6 +242,7 @@ Run after Foundry configuration is complete:
 python -m contoso_lab.main iteration2 --complaint 1
 python -m contoso_lab.main iteration2 --complaint 2
 python -m contoso_lab.main iteration2 --complaint 3
+python -m contoso_lab.main iteration2 --complaint 6
 ```
 
 ## Iteration 3 — Full System in code
