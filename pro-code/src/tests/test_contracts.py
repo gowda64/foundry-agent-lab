@@ -2,6 +2,7 @@ import asyncio
 
 from contoso_lab.config import Settings, get_settings
 from contoso_lab.data_sources import load_sample_complaints, validate_seed_data_files
+from contoso_lab.devui_workflow import build_iteration3_workflow
 from contoso_lab.foundry_client import FoundryAgentClient
 from contoso_lab.iteration1_grounded_advisor import extract_customer_id, extract_order_id
 from contoso_lab.iteration2_first_workflow import run_iteration2_details
@@ -221,6 +222,95 @@ def test_iteration3_halts_before_writer_when_approval_required() -> None:
 
     assert result.approvalRequired is True
     assert result.finalReply is None
+    assert writer_called is False
+
+
+def test_iteration3_devui_workflow_runs_all_visible_stages() -> None:
+    intake = IntakeResult(
+        category="damaged_item", sentiment="frustrated", urgency=3, orderId="CR-10432",
+        productMentioned="BrewMaster", summary="Damaged BrewMaster.", language="en",
+        needsClarification=False, clarifyingQuestion=None,
+    )
+    order = OrderDetails(
+        orderId="CR-10432", customerId="CUST-8801", customer="Rita", item="BrewMaster",
+        amount=189, orderDate="2026-07-28", deliveryDate="2026-08-02", status="delivered",
+        paymentMethod="visa_ending_4412", daysSinceDelivery=24, found=True,
+    )
+    policy = PolicyFinding(
+        eligible=True, remedy="refund", maxAmount=189, clause="4.2 Refund permitted.",
+        requiresManagerApproval=False, reasoning="Refund permitted.",
+    )
+    history = HistoryFinding(
+        similarCases=[], commonResolution="none found", averageRefund=0,
+        repeatCustomer=False, confidence="low",
+    )
+    recommendation = Recommendation(
+        action="refund", refundAmount=189, rationale="Eligible refund.",
+        requiresApproval=False, confidence="high", customerContextNote=None,
+    )
+
+    class WorkflowClient:
+        async def run_intake(self, complaint_text: str) -> IntakeResult: return intake
+        async def lookup_order(self, order_id: str | None) -> OrderDetails: return order
+        async def run_policy(self, received_intake: IntakeResult) -> PolicyFinding: return policy
+        async def search_history(self, received_intake: IntakeResult, customer_id: str | None) -> HistoryFinding: return history
+        async def resolve(self, *args: object) -> Recommendation: return recommendation
+        async def write_response(self, *args: object) -> str: return "Final DevUI reply"
+
+    workflow = build_iteration3_workflow(WorkflowClient())  # type: ignore[arg-type]
+    executor_ids = [executor.id for executor in workflow.get_executors_list()]
+    first_result = asyncio.run(workflow.run("first complaint"))
+    second_result = asyncio.run(workflow.run("second complaint"))
+
+    assert executor_ids == [
+        "intake", "order-lookup", "policy", "history", "resolution", "approval-gate", "response-writer",
+    ]
+    assert first_result.get_outputs() == ["Final DevUI reply"]
+    assert second_result.get_outputs() == ["Final DevUI reply"]
+
+
+def test_iteration3_devui_workflow_stops_at_approval_gate() -> None:
+    writer_called = False
+    intake = IntakeResult(
+        category="damaged_item", sentiment="frustrated", urgency=4, orderId="CR-10455",
+        productMentioned="Espresso Machine Deluxe", summary="Damaged espresso machine.", language="en",
+        needsClarification=False, clarifyingQuestion=None,
+    )
+    order = OrderDetails(
+        orderId="CR-10455", customerId="CUST-8824", customer="Aisha", item="Espresso Machine Deluxe",
+        amount=450, orderDate="2026-08-08", deliveryDate="2026-08-13", status="delivered",
+        paymentMethod="visa_ending_8823", daysSinceDelivery=13, found=True,
+    )
+    policy = PolicyFinding(
+        eligible=True, remedy="refund", maxAmount=450, clause="3.1 Refund permitted.",
+        requiresManagerApproval=True, reasoning="High-value refund.",
+    )
+    history = HistoryFinding(
+        similarCases=[], commonResolution="none found", averageRefund=0,
+        repeatCustomer=False, confidence="low",
+    )
+    recommendation = Recommendation(
+        action="refund", refundAmount=450, rationale="Eligible high-value refund.",
+        requiresApproval=True, confidence="high", customerContextNote=None,
+    )
+
+    class ApprovalWorkflowClient:
+        async def run_intake(self, complaint_text: str) -> IntakeResult: return intake
+        async def lookup_order(self, order_id: str | None) -> OrderDetails: return order
+        async def run_policy(self, received_intake: IntakeResult) -> PolicyFinding: return policy
+        async def search_history(self, received_intake: IntakeResult, customer_id: str | None) -> HistoryFinding: return history
+        async def resolve(self, *args: object) -> Recommendation: return recommendation
+        async def write_response(self, *args: object) -> str:
+            nonlocal writer_called
+            writer_called = True
+            return "Must not be written"
+
+    workflow = build_iteration3_workflow(ApprovalWorkflowClient())  # type: ignore[arg-type]
+    result = asyncio.run(workflow.run("high-value complaint"))
+
+    assert len(result.get_outputs()) == 1
+    assert result.get_outputs()[0].startswith("HUMAN_APPROVAL_REQUIRED")
+    assert '"refundAmount": 450.0' in result.get_outputs()[0]
     assert writer_called is False
 
 
