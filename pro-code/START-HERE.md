@@ -185,9 +185,9 @@ Knowledge source setup:
 
 What to write:
 
-1. Implement the `_run_agent(...)` TODO in [`FoundryAgentClient`](./src/contoso_lab/foundry_client.py).
-2. Create one Foundry-backed Agent Framework agent using the large model.
-3. Configure that agent to use the Foundry IQ / knowledge sources above.
+1. Connect to the published `complaint-advisor` through `FoundryAgent` in [`FoundryAgentClient`](./src/contoso_lab/foundry_client.py).
+2. Configure the published agent to use the large model.
+3. Attach the two Foundry IQ knowledge sources above to that published agent.
 4. Send one complaint at a time from [`sample-complaints.md`](../data/sample-complaints.md).
 5. Assert that the response includes:
    - `STEP 1 — UNDERSTAND`,
@@ -201,6 +201,11 @@ Run after Foundry configuration is complete:
 ```bash
 python -m contoso_lab.main iteration1 --complaint 1
 ```
+
+The local client uses `AzureCliCredential`, so run `az login` for interactive
+development. `COMPLAINT_ADVISOR_AGENT_NAME` and `COMPLAINT_ADVISOR_AGENT_VERSION`
+select the published agent definition; that definition owns its model and knowledge
+connections.
 
 ## Iteration 2 — First Workflow in code
 

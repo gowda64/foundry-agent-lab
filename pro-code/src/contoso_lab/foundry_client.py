@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 from typing import Any, Protocol, TypeVar
 
 from pydantic import BaseModel
@@ -10,6 +12,12 @@ from .errors import require_configured
 from .models import ApprovalResult, HistoryFinding, IntakeResult, OrderDetails, PolicyFinding, Recommendation
 
 TModel = TypeVar("TModel", bound=BaseModel)
+
+
+def _discard_missing_ssl_cert_override() -> None:
+    ssl_cert_file = os.environ.get("SSL_CERT_FILE")
+    if ssl_cert_file and not Path(ssl_cert_file).is_file():
+        os.environ.pop("SSL_CERT_FILE", None)
 
 
 class ContosoFoundryClient(Protocol):
@@ -235,62 +243,34 @@ class FoundryAgentClient:
         payload: dict[str, Any],
         expected_shape: str,
     ) -> Any:
-        """TODO: create or call a Foundry-hosted Agent Framework agent.
+        """Call a service-managed Foundry agent through Agent Framework.
 
-        Recommended implementation path for this lab:
-
-        1. Read the prompt:
-
-           instructions = (self.settings.prompts_dir / instructions_file).read_text()
-
-        2. Build a Foundry chat client and Agent:
-
-           from agent_framework import Agent
-           from agent_framework.foundry import FoundryChatClient
-           from azure.identity import AzureCliCredential
-
-           client = FoundryChatClient(
-               project_endpoint=self.project_endpoint,
-               model=model_deployment,
-               credential=AzureCliCredential(),
-           )
-
-           agent = Agent(
-               client=client,
-               name=agent_name,
-               instructions=instructions,
-           )
-
-        3. Send a strict payload. For JSON agents, include the expected output
-           shape in the user message:
-
-           message = json.dumps({
-               "task": agent_name,
-               "expectedOutput": expected_shape,
-               "input": payload,
-           })
-
-           result = await agent.run(message)
-
-        4. Convert the result to text/dict according to the current SDK response
-           shape. Then parse JSON for structured agents:
-
-           text = str(result)
-           raw = json.loads(text)
-           return raw
-
-        5. If you use service-managed Prompt/Hosted Agents instead of app-owned
-           `Agent(client=FoundryChatClient(...))`, keep the public method
-           signatures in this adapter the same and swap only this method.
-
-        Do not read `data/orders.csv`, `data/past-tickets.csv`, or policy files as
-        runtime databases here. Those files are seed assets for Foundry IQ/tools.
+        The published agent definition owns its model, instructions, and Foundry IQ
+        MCP connections. The local prompt is still checked into the prompt pack so
+        portal and pro-code instructions can be reviewed and versioned together.
         """
-        _ = (agent_name, model_deployment, instructions_file, payload, expected_shape)
-        raise NotImplementedError(
-            "TODO: wire Microsoft Agent Framework here. See pro-code/START-HERE.md#if-you-get-stuck "
-            f"and implement _run_agent for {agent_name}."
+        from agent_framework.foundry import FoundryAgent
+        from azure.identity import AzureCliCredential
+
+        if agent_name != "Complaint Advisor":
+            raise NotImplementedError(f"{agent_name} will be wired in Iteration 2 or 3")
+
+        _discard_missing_ssl_cert_override()
+        _ = model_deployment
+        prompt_path = self.settings.prompts_dir / instructions_file
+        prompt_path.read_text(encoding="utf-8")
+
+        agent = FoundryAgent(
+            project_endpoint=self.project_endpoint,
+            agent_name=self.settings.complaint_advisor_agent_name,
+            agent_version=self.settings.complaint_advisor_agent_version,
+            credential=AzureCliCredential(),
         )
+        message = str(payload["complaintText"])
+        result = await agent.run(message)
+        if not result.text:
+            raise ValueError(f"{agent_name} returned an empty response; expected {expected_shape}")
+        return result.text
 
     async def _call_foundry_tool(self, tool_name: str, arguments: dict[str, Any], source_hint: str) -> Any:
         """TODO: call a Foundry tool, MCP tool, Logic App, or API connector.

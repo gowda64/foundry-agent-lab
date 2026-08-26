@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
+import re
+import sys
 
 from .config import get_settings
 from .data_sources import load_sample_complaints, validate_seed_data_files
@@ -9,6 +12,51 @@ from .errors import FoundryConfigurationError
 from .iteration1_grounded_advisor import run_iteration1
 from .iteration2_first_workflow import run_iteration2
 from .iteration3_full_system import run_iteration3
+
+
+_SOURCE_CITATION = re.compile(r"【[^】]*source】")
+_WIDTH = 78
+
+
+def _color(text: str, code: str) -> str:
+    if not sys.stdout.isatty() or os.getenv("NO_COLOR") is not None:
+        return text
+    return f"\033[{code}m{text}\033[0m"
+
+
+def _format_iteration1_result(result: str, complaint: str | None, agent_version: str) -> str:
+    cleaned = _SOURCE_CITATION.sub(_color("[Foundry IQ source]", "36"), result)
+    cleaned = cleaned.replace("**", "")
+
+    formatted_lines: list[str] = []
+    for line in cleaned.splitlines():
+        if line.startswith("STEP "):
+            formatted_lines.extend(("", _color(line, "1;36"), _color("-" * _WIDTH, "36")))
+        elif "POLICY_UNCLEAR:" in line:
+            formatted_lines.append(_color(line, "1;33"))
+        elif "MANAGER APPROVAL REQUIRED" in line:
+            formatted_lines.append(_color(line, "1;31"))
+        else:
+            formatted_lines.append(line)
+
+    complaint_label = f"Sample complaint {complaint}" if complaint else "Custom complaint"
+    header = [
+        _color("=" * _WIDTH, "36"),
+        _color("  CONTOSO RETAIL | ITERATION 1 - GROUNDED COMPLAINT ADVISOR", "1;36"),
+        _color("=" * _WIDTH, "36"),
+        f"  Input   : {complaint_label}",
+        f"  Agent   : complaint-advisor v{agent_version}",
+        "  Runtime : Microsoft Agent Framework + Foundry IQ",
+        "  Status  : Live grounded response",
+        _color("=" * _WIDTH, "36"),
+    ]
+    footer = [
+        "",
+        _color("=" * _WIDTH, "36"),
+        _color("  END OF GROUNDED ADVISOR RESPONSE", "1;36"),
+        _color("=" * _WIDTH, "36"),
+    ]
+    return "\n".join(header + formatted_lines + footer)
 
 
 def load_complaint_by_number(number: str) -> str:
@@ -58,7 +106,10 @@ async def main() -> None:
     except FoundryConfigurationError as exc:
         raise SystemExit(str(exc)) from exc
 
-    print(result)
+    if args.iteration == "iteration1":
+        print(_format_iteration1_result(result, args.complaint, settings.complaint_advisor_agent_version))
+    else:
+        print(result)
 
 
 if __name__ == "__main__":

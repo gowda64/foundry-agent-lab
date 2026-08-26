@@ -23,6 +23,8 @@ class Settings(BaseModel):
     """
 
     foundry_project_endpoint: str | None = None
+    complaint_advisor_agent_name: str = "complaint-advisor"
+    complaint_advisor_agent_version: str = "4"
     small_model_deployment: str = "gpt-4o-mini"
     large_model_deployment: str = "gpt-4o"
     foundry_iq_knowledge_base_id: str | None = None
@@ -51,6 +53,8 @@ def get_settings() -> Settings:
     load_dotenv(_PRO_CODE_ROOT / ".env")
     return Settings(
         foundry_project_endpoint=os.getenv("FOUNDRY_PROJECT_ENDPOINT"),
+        complaint_advisor_agent_name=os.getenv("COMPLAINT_ADVISOR_AGENT_NAME", "complaint-advisor"),
+        complaint_advisor_agent_version=os.getenv("COMPLAINT_ADVISOR_AGENT_VERSION", "4"),
         small_model_deployment=os.getenv("SMALL_MODEL_DEPLOYMENT", "gpt-4o-mini"),
         large_model_deployment=os.getenv("LARGE_MODEL_DEPLOYMENT", "gpt-4o"),
         foundry_iq_knowledge_base_id=os.getenv("FOUNDRY_IQ_KNOWLEDGE_BASE_ID"),
