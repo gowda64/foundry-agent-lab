@@ -32,6 +32,15 @@ async def run_response_writer(
 
 async def run_iteration2(complaint_text: str, client: ContosoFoundryClient | None = None) -> str:
     active_client = client or default_client()
+
     intake = await run_intake(complaint_text, active_client)
+    print("=== INTAKE ===")
+    print(intake.model_dump_json(indent=2))
+
     policy_finding = await run_policy(intake, active_client)
-    return await run_response_writer(intake, policy_finding, client=active_client)
+    print("\n=== POLICY ===")
+    print(policy_finding.model_dump_json(indent=2))
+
+    reply = await run_response_writer(intake, policy_finding, client=active_client)
+    print("\n=== RESPONSE ===")
+    return reply

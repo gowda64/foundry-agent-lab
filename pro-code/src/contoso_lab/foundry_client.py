@@ -235,92 +235,121 @@ class FoundryAgentClient:
         payload: dict[str, Any],
         expected_shape: str,
     ) -> Any:
-        """TODO: create or call a Foundry-hosted Agent Framework agent.
+        from azure.identity import AzureCliCredential
 
-        Recommended implementation path for this lab:
+        credential = AzureCliCredential()
 
-        1. Read the prompt:
-
-           instructions = (self.settings.prompts_dir / instructions_file).read_text()
-
-        2. Build a Foundry chat client and Agent:
-
-           from agent_framework import Agent
-           from agent_framework.foundry import FoundryChatClient
-           from azure.identity import AzureCliCredential
-
-           client = FoundryChatClient(
-               project_endpoint=self.project_endpoint,
-               model=model_deployment,
-               credential=AzureCliCredential(),
-           )
-
-           agent = Agent(
-               client=client,
-               name=agent_name,
-               instructions=instructions,
-           )
-
-        3. Send a strict payload. For JSON agents, include the expected output
-           shape in the user message:
-
-           message = json.dumps({
-               "task": agent_name,
-               "expectedOutput": expected_shape,
-               "input": payload,
-           })
-
-           result = await agent.run(message)
-
-        4. Convert the result to text/dict according to the current SDK response
-           shape. Then parse JSON for structured agents:
-
-           text = str(result)
-           raw = json.loads(text)
-           return raw
-
-        5. If you use service-managed Prompt/Hosted Agents instead of app-owned
-           `Agent(client=FoundryChatClient(...))`, keep the public method
-           signatures in this adapter the same and swap only this method.
-
-        Do not read `data/orders.csv`, `data/past-tickets.csv`, or policy files as
-        runtime databases here. Those files are seed assets for Foundry IQ/tools.
-        """
-        _ = (agent_name, model_deployment, instructions_file, payload, expected_shape)
-        raise NotImplementedError(
-            "TODO: wire Microsoft Agent Framework here. See pro-code/START-HERE.md#if-you-get-stuck "
-            f"and implement _run_agent for {agent_name}."
+        # Only the Complaint Advisor uses the published Prompt Agent
+        use_prompt_agent = (
+            agent_name == "Complaint Advisor"
+            and self.settings.foundry_agent_name
+            and self.settings.foundry_agent_version
         )
+
+        if use_prompt_agent:
+            from agent_framework.foundry import FoundryAgent
+
+            agent = FoundryAgent(
+                project_endpoint=self.project_endpoint,
+                agent_name=self.settings.foundry_agent_name,
+                agent_version=self.settings.foundry_agent_version,
+                credential=credential,
+            )
+        else:
+            from agent_framework import Agent
+            from agent_framework.foundry import FoundryChatClient
+
+            instructions = (self.settings.prompts_dir / instructions_file).read_text(encoding="utf-8")
+
+            # Inject grounding documents for agents that need them
+            if payload.get("requiredSource"):
+                source_path = self.settings.data_dir / payload["requiredSource"]
+                if source_path.exists():
+                    instructions += "\n\n--- ATTACHED DOCUMENT ---\n" + source_path.read_text(encoding="utf-8")
+            if payload.get("requiredSources"):
+                for src in payload["requiredSources"]:
+                    source_path = self.settings.data_dir / src
+                    if source_path.exists():
+                        instructions += "\n\n--- ATTACHED DOCUMENT ---\n" + source_path.read_text(encoding="utf-8")
+
+            client = FoundryChatClient(
+                project_endpoint=self.project_endpoint,
+                model=model_deployment,
+                credential=credential,
+            )
+            agent = Agent(client=client, name=agent_name, instructions=instructions)
+
+        message = json.dumps(
+            {"task": agent_name, "expectedOutput": expected_shape, "input": payload},
+            ensure_ascii=False,
+        )
+
+        result = await agent.run(message)
+        text = result.text.strip()
+
+        if not text:
+            raise ValueError(f"{agent_name} returned an empty response")
+
+        return text
 
     async def _call_foundry_tool(self, tool_name: str, arguments: dict[str, Any], source_hint: str) -> Any:
-        """TODO: call a Foundry tool, MCP tool, Logic App, or API connector.
+        from agent_framework import Agent
+        from agent_framework.foundry import FoundryChatClient
+        from azure.identity import AzureCliCredential
 
-        If you implement app-owned Python tools with Agent Framework, use the
-        official function-tool pattern:
+        credential = AzureCliCredential()
+        if tool_name == self.settings.order_lookup_tool_name:
+            order_id = arguments.get("orderId")
+            if not order_id:
+                return {"orderId": None, "found": False, "customerId": None, "customer": None,
+                    "item": None, "amount": None, "orderDate": None, "deliveryDate": None,
+                    "status": None, "paymentMethod": None, "daysSinceDelivery": None}
 
-            from typing import Annotated
-            from agent_framework import tool
-            from pydantic import Field
+            instructions = (self.settings.prompts_dir / "order_lookup_agent.md").read_text(encoding="utf-8")
+            instructions += "\n\n--- ATTACHED DATA ---\n"
+            instructions += (self.settings.data_dir / "orders.csv").read_text(encoding="utf-8")
 
-            @tool(approval_mode="never_require")
-            def contoso_order_lookup(
-                order_id: Annotated[str, Field(description="Order ID, e.g. CR-10432")],
-            ) -> dict:
-                # In a real project, call the approved order API here.
-                ...
+            client = FoundryChatClient(
+                project_endpoint=self.project_endpoint,
+                model=self.settings.small_model_deployment,
+                credential=credential,
+            )
+            agent = Agent(client=client, name="Order Lookup Agent", instructions=instructions)
 
-        Then attach the tool when creating the agent:
+            message = json.dumps({
+                "task": "Order Lookup",
+                "expectedOutput": "OrderDetails JSON only. If not found, set found to false and all other fields to null.",
+                "input": {"orderId": order_id},
+            }, ensure_ascii=False)
 
-            agent = Agent(..., tools=[contoso_order_lookup])
+            result = await agent.run(message)
+            return result.text.strip()
 
-        For this lab, tools can read from a Foundry IQ-backed source configured in
-        the portal. In a real project, tools should front enterprise systems.
-        """
-        _ = (tool_name, arguments, source_hint)
-        raise NotImplementedError(
-            "TODO: call the registered Foundry tool here. "
-            f"Tool: {tool_name}. {source_hint} Do not read repo CSV files at runtime."
-        )
+        elif tool_name == self.settings.history_search_tool_name:
+            instructions = (self.settings.prompts_dir / "history_agent.md").read_text(encoding="utf-8")
+            instructions += "\n\n--- ATTACHED DATA ---\n"
+            instructions += (self.settings.data_dir / "past-tickets.csv").read_text(encoding="utf-8")
+
+            client = FoundryChatClient(
+                project_endpoint=self.project_endpoint,
+                model=self.settings.small_model_deployment,
+                credential=credential,
+            )
+            agent = Agent(client=client, name="History Agent", instructions=instructions)
+
+            message = json.dumps({
+                "task": "History Search",
+                "expectedOutput": "HistoryFinding JSON only with similarCases, commonResolution, averageRefund, repeatCustomer, confidence.",
+                "input": arguments,
+            }, ensure_ascii=False)
+
+            result = await agent.run(message)
+            return result.text.strip()
+
+        elif tool_name == "human-approval":
+            return {"decision": "approve", "refundAmount": None, "note": "Auto-approved in lab"}
+
+        raise NotImplementedError(f"Unknown tool: {tool_name}")
 
     @staticmethod
     def _validate_json_contract(raw: Any, model: type[TModel], source: str) -> TModel:

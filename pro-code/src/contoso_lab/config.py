@@ -29,6 +29,8 @@ class Settings(BaseModel):
     foundry_iq_knowledge_base_name: str = "contoso-retail-lab"
     order_lookup_tool_name: str = "contoso-order-lookup"
     history_search_tool_name: str = "contoso-ticket-history-search"
+    foundry_agent_name: str | None = None
+    foundry_agent_version: str | None = None
     data_dir: Path = Field(default_factory=lambda: _DEFAULT_DATA_DIR)
     prompts_dir: Path = Field(default_factory=lambda: _DEFAULT_PROMPTS_DIR)
 
@@ -57,6 +59,8 @@ def get_settings() -> Settings:
         foundry_iq_knowledge_base_name=os.getenv("FOUNDRY_IQ_KNOWLEDGE_BASE_NAME", "contoso-retail-lab"),
         order_lookup_tool_name=os.getenv("ORDER_LOOKUP_TOOL_NAME", "contoso-order-lookup"),
         history_search_tool_name=os.getenv("HISTORY_SEARCH_TOOL_NAME", "contoso-ticket-history-search"),
+        foundry_agent_name=os.getenv("FOUNDRY_AGENT_NAME"),            # ← add
+        foundry_agent_version=os.getenv("FOUNDRY_AGENT_VERSION"),      # ← add
         data_dir=_resolve_path(os.getenv("DATA_DIR"), _DEFAULT_DATA_DIR),
         prompts_dir=_resolve_path(os.getenv("PROMPTS_DIR"), _DEFAULT_PROMPTS_DIR),
     )
