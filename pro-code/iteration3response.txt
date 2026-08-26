@@ -1,0 +1,394 @@
+==============================================================================
+  CONTOSO RETAIL | ITERATION 3 - FULL AGENT SYSTEM
+==============================================================================
+  Input    : Sample complaint 1
+  Fan-out  : Order + Policy + History (parallel)
+  Fan-in   : Resolution -> Approval -> Response Writer
+==============================================================================
+
+[1/6] INTAKE
+{
+  "category": "damaged_item",
+  "sentiment": "frustrated",
+  "urgency": 3,
+  "orderId": "CR-10432",
+  "productMentioned": "BrewMaster coffee machine",
+  "summary": "BrewMaster coffee machine order CR-10432 was delivered 24 days ago with a smashed side panel but intact box; customer requests refund.",
+  "language": "en",
+  "needsClarification": false,
+  "clarifyingQuestion": null
+}
+
+[2/6] ORDER LOOKUP
+{
+  "orderId": "CR-10432",
+  "customerId": "CUST-8801",
+  "customer": "Rita Sandoval",
+  "item": "Contoso BrewMaster Coffee Machine",
+  "amount": 189.0,
+  "orderDate": "2026-07-28",
+  "deliveryDate": "2026-08-02",
+  "status": "delivered",
+  "paymentMethod": "visa_ending_4412",
+  "daysSinceDelivery": 24,
+  "found": true
+}
+
+[3/6] POLICY
+{
+  "eligible": false,
+  "remedy": "none",
+  "maxAmount": 0.0,
+  "clause": "3.3 Items reported damaged after 14 days fall under section 4.",
+  "requiresManagerApproval": false,
+  "reasoning": "Damage was reported 24 days post-delivery, so clause 3.1 (refund for damage within 14 days) does not apply; eligibility must be evaluated under faulty items (section 4), but initial damage on arrival is not covered there."
+}
+
+[4/6] HISTORY
+{
+  "similarCases": [
+    {
+      "ticketId": "TK-2088",
+      "summary": "BrewMaster coffee machine damaged in box",
+      "resolution": "full refund",
+      "refundAmount": 189.0,
+      "csat": 5
+    },
+    {
+      "ticketId": "TK-2156",
+      "summary": "BrewMaster machine leaking on first use",
+      "resolution": "full refund",
+      "refundAmount": 189.0,
+      "csat": 5
+    },
+    {
+      "ticketId": "TK-2041",
+      "summary": "Coffee machine arrived with cracked housing",
+      "resolution": "full refund",
+      "refundAmount": 175.0,
+      "csat": 5
+    }
+  ],
+  "commonResolution": "full refund",
+  "averageRefund": 184.33,
+  "repeatCustomer": false,
+  "confidence": "high"
+}
+
+[5/6] RESOLUTION
+{
+  "action": "escalate",
+  "refundAmount": 0.0,
+  "rationale": "Policy disallows refund because damage was reported 24 days after delivery; clause 3.3 states items reported after 14 days fall under section 4 and are ineligible for refund. Escalate due to conflicting prior-case history.",
+  "requiresApproval": false,
+  "confidence": "medium",
+  "customerContextNote": null
+}
+  Approval required: false
+
+[6/6] CUSTOMER REPLY
+Rita,
+
+I’m sorry your BrewMaster coffee machine arrived with a smashed side panel — that’s not the experience we want for you. I’m not able to refund this order because the damage was reported 24 days after delivery, which falls outside the returns window for damage-on-arrival. 
+
+As an alternative, I can escalate your case for further review by a specialist who will reassess whether any additional remedies apply. I will escalate the case now; we will confirm the timing of that review in a follow-up message. 
+
+If you can provide any photos of the damage or the original packaging, please reply with them and I will include them in the escalation — that may help the review. If you’d prefer, I can arrange a human review without additional information. 
+
+Please let me know how you’d like to proceed.
+
+==============================================================================
+  FULL SYSTEM COMPLETE | 6 AGENTS | PARALLEL FAN-OUT
+==============================================================================
+==============================================================================
+  CONTOSO RETAIL | ITERATION 3 - FULL AGENT SYSTEM
+==============================================================================
+  Input    : Sample complaint 2
+  Fan-out  : Order + Policy + History (parallel)
+  Fan-in   : Resolution -> Approval -> Response Writer
+==============================================================================
+
+[1/6] INTAKE
+{
+  "category": "damaged_item",
+  "sentiment": "frustrated",
+  "urgency": 3,
+  "orderId": "CR-10455",
+  "productMentioned": "Espresso Machine Deluxe",
+  "summary": "Espresso Machine Deluxe costing $450 arrived with a cracked water tank leaking on first use; customer requests full refund.",
+  "language": "en",
+  "needsClarification": false,
+  "clarifyingQuestion": null
+}
+
+[2/6] ORDER LOOKUP
+{
+  "orderId": "CR-10455",
+  "customerId": "CUST-8824",
+  "customer": "Aisha Rahman",
+  "item": "Contoso Espresso Machine Deluxe",
+  "amount": 450.0,
+  "orderDate": "2026-08-08",
+  "deliveryDate": "2026-08-13",
+  "status": "delivered",
+  "paymentMethod": "visa_ending_8823",
+  "daysSinceDelivery": 13,
+  "found": true
+}
+
+[3/6] POLICY
+{
+  "eligible": true,
+  "remedy": "refund",
+  "maxAmount": 450.0,
+  "clause": "3.1 Items reported damaged within 14 days of delivery are eligible for a full refund or free replacement, at the customer's choice.",
+  "requiresManagerApproval": true,
+  "reasoning": "Damage reported immediately; policy grants full refund within 14 days; cost exceeds $200 mandating manager approval."
+}
+
+[4/6] HISTORY
+{
+  "similarCases": [
+    {
+      "ticketId": "TK-2089",
+      "summary": "Espresso machine dented panel",
+      "resolution": "replacement sent",
+      "refundAmount": 0.0,
+      "csat": 4
+    },
+    {
+      "ticketId": "TK-2041",
+      "summary": "Coffee machine arrived with cracked housing",
+      "resolution": "full refund",
+      "refundAmount": 175.0,
+      "csat": 5
+    },
+    {
+      "ticketId": "TK-2156",
+      "summary": "BrewMaster machine leaking on first use",
+      "resolution": "full refund",
+      "refundAmount": 189.0,
+      "csat": 5
+    }
+  ],
+  "commonResolution": "full refund or replacement sent",
+  "averageRefund": 121.33,
+  "repeatCustomer": false,
+  "confidence": "high"
+}
+
+[5/6] RESOLUTION
+{
+  "action": "refund",
+  "refundAmount": 450.0,
+  "rationale": "Per policy clause 3.1: items reported damaged within 14 days are eligible for full refund. policyFinding.notes require manager approval for refunds over $200 and grants maxAmount $450.",
+  "requiresApproval": true,
+  "confidence": "high",
+  "customerContextNote": null
+}
+  Approval required: true
+
+[6/6] CUSTOMER REPLY
+HUMAN APPROVAL REQUIRED - workflow paused before customer reply
+
+==============================================================================
+  FULL SYSTEM COMPLETE | 6 AGENTS | PARALLEL FAN-OUT
+==============================================================================
+==============================================================================
+  CONTOSO RETAIL | ITERATION 3 - FULL AGENT SYSTEM
+==============================================================================
+  Input    : Sample complaint 2
+  Fan-out  : Order + Policy + History (parallel)
+  Fan-in   : Resolution -> Approval -> Response Writer
+==============================================================================
+
+[1/6] INTAKE
+{
+  "category": "damaged_item",
+  "sentiment": "frustrated",
+  "urgency": 3,
+  "orderId": "CR-10455",
+  "productMentioned": "Espresso Machine Deluxe",
+  "summary": "Espresso Machine Deluxe costing $450 arrived with a cracked water tank leaking water after first use, customer requests full refund.",
+  "language": "en",
+  "needsClarification": false,
+  "clarifyingQuestion": null
+}
+
+[2/6] ORDER LOOKUP
+{
+  "orderId": "CR-10455",
+  "customerId": "CUST-8824",
+  "customer": "Aisha Rahman",
+  "item": "Contoso Espresso Machine Deluxe",
+  "amount": 450.0,
+  "orderDate": "2026-08-08",
+  "deliveryDate": "2026-08-13",
+  "status": "delivered",
+  "paymentMethod": "visa_ending_8823",
+  "daysSinceDelivery": 13,
+  "found": true
+}
+
+[3/6] POLICY
+{
+  "eligible": true,
+  "remedy": "refund",
+  "maxAmount": 450.0,
+  "clause": "4.2 Within the first 6 months, the customer may choose a refund instead.",
+  "requiresManagerApproval": true,
+  "reasoning": "Faulty item reported within 6 months allows refund choice; cost exceeds $200 needing approval."
+}
+
+[4/6] HISTORY
+{
+  "similarCases": [
+    {
+      "ticketId": "TK-2156",
+      "summary": "BrewMaster machine leaking on first use",
+      "resolution": "full refund",
+      "refundAmount": 189.0,
+      "csat": 5
+    },
+    {
+      "ticketId": "TK-2041",
+      "summary": "Coffee machine arrived with cracked housing",
+      "resolution": "full refund",
+      "refundAmount": 175.0,
+      "csat": 5
+    },
+    {
+      "ticketId": "TK-2089",
+      "summary": "Espresso machine dented panel",
+      "resolution": "replacement sent",
+      "refundAmount": 0.0,
+      "csat": 4
+    }
+  ],
+  "commonResolution": "full refund",
+  "averageRefund": 121.33,
+  "repeatCustomer": false,
+  "confidence": "high"
+}
+
+[5/6] RESOLUTION
+{
+  "action": "refund",
+  "refundAmount": 450.0,
+  "rationale": "Policy clause 4.2 permits a refund within the first 6 months for a faulty item; policyFinding allows refund up to $450.00 and requires manager approval.",
+  "requiresApproval": false,
+  "confidence": "high",
+  "customerContextNote": null
+}
+  Approval required: true
+
+[6/6] CUSTOMER REPLY
+Aisha,
+
+I’m sorry your Espresso Machine Deluxe arrived with a cracked water tank and leaked after first use. I will refund $450.00 to your Visa ending 8823; this refund will return to the original payment method. 
+
+I will submit the refund request today and confirm the expected timing in a follow-up email. You do not need to provide any payment details. If we need the item returned, we will tell you how to arrange that and cover the return shipping cost if required.
+
+If you’d prefer a replacement instead of a refund, let me know and I’ll check availability. Otherwise, I’ll proceed with the refund and be in touch with the timing shortly. Please reply if there’s anything else I should know about the damage.
+
+Best regards,
+Contoso Customer Support
+
+==============================================================================
+  FULL SYSTEM COMPLETE | 6 AGENTS | PARALLEL FAN-OUT
+==============================================================================
+==============================================================================
+  CONTOSO RETAIL | ITERATION 3 - FULL AGENT SYSTEM
+==============================================================================
+  Input    : Sample complaint 4
+  Fan-out  : Order + Policy + History (parallel)
+  Fan-in   : Resolution -> Approval -> Response Writer
+==============================================================================
+
+[1/6] INTAKE
+{
+  "category": "fraud",
+  "sentiment": "angry",
+  "urgency": 5,
+  "orderId": "CR-10450",
+  "productMentioned": "milk frother",
+  "summary": "Customer alleges theft of the milk frother from order CR-10450 and requests a refund due to multiple missing parcels.",
+  "language": "en",
+  "needsClarification": false,
+  "clarifyingQuestion": null
+}
+
+[2/6] ORDER LOOKUP
+{
+  "orderId": "CR-10450",
+  "customerId": "CUST-8819",
+  "customer": "Oscar Nunez",
+  "item": "Contoso Milk Frother",
+  "amount": 26.0,
+  "orderDate": "2026-08-06",
+  "deliveryDate": "2026-08-10",
+  "status": "delivered",
+  "paymentMethod": "mastercard_ending_7712",
+  "daysSinceDelivery": 16,
+  "found": true
+}
+
+[3/6] POLICY
+{
+  "eligible": true,
+  "remedy": "refund",
+  "maxAmount": 0.0,
+  "clause": "5.2 Any case categorised as fraud or suspected fraud requires manager approval regardless of value.",
+  "requiresManagerApproval": true,
+  "reasoning": "Customer alleges theft, categorized as fraud, so refund allowed but requires manager approval."
+}
+
+[4/6] HISTORY
+{
+  "similarCases": [
+    {
+      "ticketId": "TK-2107",
+      "summary": "Refund requested on order never placed",
+      "resolution": "declined",
+      "refundAmount": 0.0,
+      "csat": 1
+    },
+    {
+      "ticketId": "TK-2096",
+      "summary": "Multiple high-value claims same address",
+      "resolution": "escalated and account flagged",
+      "refundAmount": 0.0,
+      "csat": 1
+    },
+    {
+      "ticketId": "TK-2059",
+      "summary": "Claimed non-delivery but tracking showed delivered",
+      "resolution": "declined after investigation",
+      "refundAmount": 0.0,
+      "csat": 1
+    }
+  ],
+  "commonResolution": "fraud claims typically declined or escalated with no refund",
+  "averageRefund": 0.0,
+  "repeatCustomer": false,
+  "confidence": "high"
+}
+
+[5/6] RESOLUTION
+{
+  "action": "refund",
+  "refundAmount": 26.0,
+  "rationale": "Refund permitted per policyFinding (clause 5.2: 'Any case categorised as fraud or suspected fraud requires manager approval regardless of value'). PolicyFinding allows refund up to $26.00 but requires manager approval.",
+  "requiresApproval": true,
+  "confidence": "medium",
+  "customerContextNote": null
+}
+  Approval required: true
+
+[6/6] CUSTOMER REPLY
+HUMAN APPROVAL REQUIRED - workflow paused before customer reply
+
+==============================================================================
+  FULL SYSTEM COMPLETE | 6 AGENTS | PARALLEL FAN-OUT
+==============================================================================
+(foundry-agent-lab) 

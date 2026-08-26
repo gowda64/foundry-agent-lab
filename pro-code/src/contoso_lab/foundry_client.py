@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
+import re
 from typing import Any, Protocol, TypeVar
 
 from pydantic import BaseModel
@@ -10,6 +13,13 @@ from .errors import require_configured
 from .models import ApprovalResult, HistoryFinding, IntakeResult, OrderDetails, PolicyFinding, Recommendation
 
 TModel = TypeVar("TModel", bound=BaseModel)
+_FOUNDRY_CITATION = re.compile(r"【[^】]+】")
+
+
+def _discard_missing_ssl_cert_override() -> None:
+    ssl_cert_file = os.environ.get("SSL_CERT_FILE")
+    if ssl_cert_file and not Path(ssl_cert_file).is_file():
+        os.environ.pop("SSL_CERT_FILE", None)
 
 
 class ContosoFoundryClient(Protocol):
@@ -136,7 +146,7 @@ class FoundryAgentClient:
             instructions_file="response_writer_agent.md",
             payload={
                 "intake": intake.model_dump(),
-                "policyFinding": policy_finding.model_dump(),
+                "policyFinding": policy_finding.model_dump(exclude={"clause", "requiresManagerApproval"}),
                 "orderDetails": order_details.model_dump() if order_details else None,
                 "recommendation": recommendation.model_dump() if recommendation else None,
                 "knowledgeBase": self.knowledge_base,
@@ -146,7 +156,7 @@ class FoundryAgentClient:
         )
         if not isinstance(raw, str):
             raise TypeError("Response Writer Agent must return plain text")
-        return raw
+        return _FOUNDRY_CITATION.sub("", raw).strip()
 
     async def lookup_order(self, order_id: str | None) -> OrderDetails:
         """Call the Foundry order lookup tool.
@@ -158,10 +168,12 @@ class FoundryAgentClient:
         3. Ensure unknown order IDs return `found:false` and all business fields
            null. The `OrderDetails` model enforces this.
         """
-        raw = await self._call_foundry_tool(
-            tool_name=self.settings.order_lookup_tool_name,
-            arguments={"orderId": order_id},
-            source_hint="orders.csv should be uploaded to Foundry IQ or exposed through this Foundry tool.",
+        raw = await self._run_agent(
+            agent_name="Order Lookup Agent",
+            model_deployment=self.settings.small_model_deployment,
+            instructions_file="order_lookup_agent.md",
+            payload={"orderId": order_id},
+            expected_shape="OrderDetails JSON only; unknown orders must have found=false and null business fields.",
         )
         return self._validate_json_contract(raw, OrderDetails, "Order Lookup Tool")
 
@@ -174,14 +186,16 @@ class FoundryAgentClient:
         2. Return at most 3 similar cases.
         3. Match on category and product type, not on customer name.
         """
-        raw = await self._call_foundry_tool(
-            tool_name=self.settings.history_search_tool_name,
-            arguments={
+        raw = await self._run_agent(
+            agent_name="History Agent",
+            model_deployment=self.settings.small_model_deployment,
+            instructions_file="history_agent.md",
+            payload={
                 "category": intake.category,
                 "summary": intake.summary,
                 "customerId": customer_id,
             },
-            source_hint="past-tickets.csv should be uploaded to Foundry IQ or exposed through this Foundry tool.",
+            expected_shape="HistoryFinding JSON only with at most three similar cases.",
         )
         return self._validate_json_contract(raw, HistoryFinding, "History Search Tool")
 
@@ -193,6 +207,16 @@ class FoundryAgentClient:
         history: HistoryFinding,
     ) -> Recommendation:
         """Call the Resolution Agent and validate its recommendation."""
+        policy_for_resolution = policy_finding
+        if (
+            policy_finding.eligible
+            and policy_finding.remedy == "refund"
+            and policy_finding.maxAmount == 0
+            and order_details.found
+            and order_details.amount is not None
+        ):
+            policy_for_resolution = policy_finding.model_copy(update={"maxAmount": order_details.amount})
+
         raw = await self._run_agent(
             agent_name="Resolution Agent",
             model_deployment=self.settings.large_model_deployment,
@@ -200,7 +224,7 @@ class FoundryAgentClient:
             payload={
                 "intake": intake.model_dump(),
                 "orderDetails": order_details.model_dump(),
-                "policyFinding": policy_finding.model_dump(),
+                "policyFinding": policy_for_resolution.model_dump(),
                 "history": history.model_dump(),
             },
             expected_shape="Recommendation JSON only. Never exceed policyFinding.maxAmount.",
@@ -235,62 +259,63 @@ class FoundryAgentClient:
         payload: dict[str, Any],
         expected_shape: str,
     ) -> Any:
-        """TODO: create or call a Foundry-hosted Agent Framework agent.
+        """Call a service-managed Foundry agent through Agent Framework.
 
-        Recommended implementation path for this lab:
-
-        1. Read the prompt:
-
-           instructions = (self.settings.prompts_dir / instructions_file).read_text()
-
-        2. Build a Foundry chat client and Agent:
-
-           from agent_framework import Agent
-           from agent_framework.foundry import FoundryChatClient
-           from azure.identity import AzureCliCredential
-
-           client = FoundryChatClient(
-               project_endpoint=self.project_endpoint,
-               model=model_deployment,
-               credential=AzureCliCredential(),
-           )
-
-           agent = Agent(
-               client=client,
-               name=agent_name,
-               instructions=instructions,
-           )
-
-        3. Send a strict payload. For JSON agents, include the expected output
-           shape in the user message:
-
-           message = json.dumps({
-               "task": agent_name,
-               "expectedOutput": expected_shape,
-               "input": payload,
-           })
-
-           result = await agent.run(message)
-
-        4. Convert the result to text/dict according to the current SDK response
-           shape. Then parse JSON for structured agents:
-
-           text = str(result)
-           raw = json.loads(text)
-           return raw
-
-        5. If you use service-managed Prompt/Hosted Agents instead of app-owned
-           `Agent(client=FoundryChatClient(...))`, keep the public method
-           signatures in this adapter the same and swap only this method.
-
-        Do not read `data/orders.csv`, `data/past-tickets.csv`, or policy files as
-        runtime databases here. Those files are seed assets for Foundry IQ/tools.
+        The published agent definition owns its model, instructions, and Foundry IQ
+        MCP connections. The local prompt is still checked into the prompt pack so
+        portal and pro-code instructions can be reviewed and versioned together.
         """
-        _ = (agent_name, model_deployment, instructions_file, payload, expected_shape)
-        raise NotImplementedError(
-            "TODO: wire Microsoft Agent Framework here. See pro-code/START-HERE.md#if-you-get-stuck "
-            f"and implement _run_agent for {agent_name}."
+        from agent_framework.foundry import FoundryAgent
+        from azure.identity import AzureCliCredential
+
+        agent_references = {
+            "Complaint Advisor": (
+                self.settings.complaint_advisor_agent_name,
+                self.settings.complaint_advisor_agent_version,
+            ),
+            "Intake Agent": (self.settings.intake_agent_name, self.settings.intake_agent_version),
+            "Policy Agent": (self.settings.policy_agent_name, self.settings.policy_agent_version),
+            "Response Writer Agent": (
+                self.settings.response_writer_agent_name,
+                self.settings.response_writer_agent_version,
+            ),
+            "Order Lookup Agent": (
+                self.settings.order_lookup_agent_name,
+                self.settings.order_lookup_agent_version,
+            ),
+            "History Agent": (self.settings.history_agent_name, self.settings.history_agent_version),
+            "Resolution Agent": (
+                self.settings.resolution_agent_name,
+                self.settings.resolution_agent_version,
+            ),
+        }
+        try:
+            published_name, published_version = agent_references[agent_name]
+        except KeyError as exc:
+            raise NotImplementedError(f"{agent_name} will be wired in Iteration 3") from exc
+
+        _discard_missing_ssl_cert_override()
+        _ = model_deployment
+        prompt_path = self.settings.prompts_dir / instructions_file
+        prompt_path.read_text(encoding="utf-8")
+
+        agent = FoundryAgent(
+            project_endpoint=self.project_endpoint,
+            agent_name=published_name,
+            agent_version=published_version,
+            credential=AzureCliCredential(),
         )
+        if agent_name in {"Complaint Advisor", "Intake Agent"}:
+            message = str(payload["complaintText"])
+        else:
+            message = json.dumps(
+                {"expectedOutput": expected_shape, "input": payload},
+                ensure_ascii=False,
+            )
+        result = await agent.run(message)
+        if not result.text:
+            raise ValueError(f"{agent_name} returned an empty response; expected {expected_shape}")
+        return result.text
 
     async def _call_foundry_tool(self, tool_name: str, arguments: dict[str, Any], source_hint: str) -> Any:
         """TODO: call a Foundry tool, MCP tool, Logic App, or API connector.
@@ -328,7 +353,25 @@ class FoundryAgentClient:
         if isinstance(raw, model):
             return raw
         if isinstance(raw, str):
-            raw = json.loads(raw)
+            text = raw.strip()
+            if text.startswith("```"):
+                text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.IGNORECASE)
+            try:
+                raw = json.loads(text)
+            except json.JSONDecodeError:
+                decoder = json.JSONDecoder()
+                for start, character in enumerate(text):
+                    if character != "{":
+                        continue
+                    try:
+                        candidate, _ = decoder.raw_decode(text[start:])
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(candidate, dict):
+                        raw = candidate
+                        break
+                else:
+                    raise ValueError(f"{source} did not return a JSON object: {raw}")
         try:
             return model.model_validate(raw)
         except Exception as exc:  # pragma: no cover - error message path

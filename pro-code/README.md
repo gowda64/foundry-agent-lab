@@ -13,7 +13,10 @@ Use [`START-HERE.md`](./START-HERE.md) as the implementation guide.
 - [Iteration 1 — Grounded Advisor in code](./START-HERE.md#iteration-1--grounded-advisor-in-code)
 - [Iteration 2 — First Workflow in code](./START-HERE.md#iteration-2--first-workflow-in-code)
 - [Iteration 3 — Full System in code](./START-HERE.md#iteration-3--full-system-in-code)
+- [Iteration 3 terminal commands](./START-HERE.md#iteration-3-terminal-commands)
 - [Testing contracts](./START-HERE.md#testing-contracts)
+- [Run Iteration 3 in DevUI](./START-HERE.md#agent-framework-devui)
+- [DevUI test complaints](./START-HERE.md#devui-test-complaints)
 
 ## Implementation strategy
 

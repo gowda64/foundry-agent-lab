@@ -1,6 +1,6 @@
 ### 1 — Damaged item, straightforward, under threshold
 customerId: CUST-8801
-"I ordered the BrewMaster coffee machine, order CR-10432, and it turned up last week with the side panel completely smashed. The box was fine so it must have been packed like that. I'd like my money back please."
+"I ordered the BrewMaster coffee machine, order CR-10432, and it was delivered 24 days ago with the side panel completely smashed. The box was fine so it must have been packed like that. I'd like my money back please."
 
 ### 2 — High value, requires approval
 customerId: CUST-8824
@@ -8,7 +8,7 @@ customerId: CUST-8824
 
 ### 3 — Out of policy window
 customerId: CUST-8803
-"Hi, I bought the AirGlide vacuum (CR-10434) back at the end of July and it was delivered on the 4th of August. I've decided I don't want it after all. Can I send it back? I know it's been a while."
+"Hi, I bought the AirGlide vacuum (CR-10434) and it was delivered 45 days ago. I've decided I don't want it after all. Can I send it back? I know it's been a while."
 *(Test this dated 45+ days after delivery.)*
 
 ### 4 — Suspected fraud, low value
@@ -21,7 +21,7 @@ customerId: CUST-8816
 
 ### 6 — Wrong item
 customerId: CUST-8813
-"I ordered a StandMixer 5L, order CR-10444, and you've sent me a bread maker. I don't want a bread maker. Please sort this out."
+"I ordered a StandMixer 5L, order CR-10444, and yesterday you sent me a bread maker. I don't want a bread maker. Please sort this out."
 
 ### 7 — No order ID, vague
 customerId: CUST-8807
