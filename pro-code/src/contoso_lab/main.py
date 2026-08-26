@@ -11,8 +11,8 @@ from .data_sources import load_sample_complaints, validate_seed_data_files
 from .errors import FoundryConfigurationError
 from .iteration1_grounded_advisor import run_iteration1
 from .iteration2_first_workflow import run_iteration2_details
-from .iteration3_full_system import run_iteration3
-from .models import Iteration2Result
+from .iteration3_full_system import run_iteration3_details
+from .models import Iteration2Result, Iteration3Result
 
 
 _SOURCE_CITATION = re.compile(r"【[^】]+】")
@@ -97,6 +97,36 @@ def _format_iteration2_result(
     return "\n".join(sections)
 
 
+def _format_iteration3_result(result: Iteration3Result, complaint: str | None) -> str:
+    complaint_label = f"Sample complaint {complaint}" if complaint else "Custom complaint"
+    final_reply = (
+        _SOURCE_CITATION.sub("", result.finalReply).strip()
+        if result.finalReply
+        else _color("HUMAN APPROVAL REQUIRED - workflow paused before customer reply", "1;33")
+    )
+    sections = [
+        _color("=" * _WIDTH, "36"),
+        _color("  CONTOSO RETAIL | ITERATION 3 - FULL AGENT SYSTEM", "1;36"),
+        _color("=" * _WIDTH, "36"),
+        f"  Input    : {complaint_label}",
+        "  Fan-out  : Order + Policy + History (parallel)",
+        "  Fan-in   : Resolution -> Approval -> Response Writer",
+        _color("=" * _WIDTH, "36"),
+        "",
+        _color("[1/6] INTAKE", "1;36"), result.intake.model_dump_json(indent=2),
+        "", _color("[2/6] ORDER LOOKUP", "1;36"), result.orderDetails.model_dump_json(indent=2),
+        "", _color("[3/6] POLICY", "1;36"), result.policyFinding.model_dump_json(indent=2),
+        "", _color("[4/6] HISTORY", "1;36"), result.history.model_dump_json(indent=2),
+        "", _color("[5/6] RESOLUTION", "1;36"), result.recommendation.model_dump_json(indent=2),
+        f"  Approval required: {str(result.approvalRequired).lower()}",
+        "", _color("[6/6] CUSTOMER REPLY", "1;36"), final_reply,
+        "", _color("=" * _WIDTH, "36"),
+        _color("  FULL SYSTEM COMPLETE | 6 AGENTS | PARALLEL FAN-OUT", "1;36"),
+        _color("=" * _WIDTH, "36"),
+    ]
+    return "\n".join(sections)
+
+
 def load_complaint_by_number(number: str) -> str:
     settings = get_settings()
     cases = load_sample_complaints(settings.data_dir)
@@ -152,8 +182,8 @@ async def main() -> None:
                 )
             )
         else:
-            result = await run_iteration3(complaint_text, auto_approve=args.auto_approve)
-            print(result)
+            result = await run_iteration3_details(complaint_text, auto_approve=args.auto_approve)
+            print(_format_iteration3_result(result, args.complaint))
     except FoundryConfigurationError as exc:
         raise SystemExit(str(exc)) from exc
 

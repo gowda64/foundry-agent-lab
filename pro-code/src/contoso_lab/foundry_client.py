@@ -168,10 +168,12 @@ class FoundryAgentClient:
         3. Ensure unknown order IDs return `found:false` and all business fields
            null. The `OrderDetails` model enforces this.
         """
-        raw = await self._call_foundry_tool(
-            tool_name=self.settings.order_lookup_tool_name,
-            arguments={"orderId": order_id},
-            source_hint="orders.csv should be uploaded to Foundry IQ or exposed through this Foundry tool.",
+        raw = await self._run_agent(
+            agent_name="Order Lookup Agent",
+            model_deployment=self.settings.small_model_deployment,
+            instructions_file="order_lookup_agent.md",
+            payload={"orderId": order_id},
+            expected_shape="OrderDetails JSON only; unknown orders must have found=false and null business fields.",
         )
         return self._validate_json_contract(raw, OrderDetails, "Order Lookup Tool")
 
@@ -184,14 +186,16 @@ class FoundryAgentClient:
         2. Return at most 3 similar cases.
         3. Match on category and product type, not on customer name.
         """
-        raw = await self._call_foundry_tool(
-            tool_name=self.settings.history_search_tool_name,
-            arguments={
+        raw = await self._run_agent(
+            agent_name="History Agent",
+            model_deployment=self.settings.small_model_deployment,
+            instructions_file="history_agent.md",
+            payload={
                 "category": intake.category,
                 "summary": intake.summary,
                 "customerId": customer_id,
             },
-            source_hint="past-tickets.csv should be uploaded to Foundry IQ or exposed through this Foundry tool.",
+            expected_shape="HistoryFinding JSON only with at most three similar cases.",
         )
         return self._validate_json_contract(raw, HistoryFinding, "History Search Tool")
 
@@ -203,6 +207,16 @@ class FoundryAgentClient:
         history: HistoryFinding,
     ) -> Recommendation:
         """Call the Resolution Agent and validate its recommendation."""
+        policy_for_resolution = policy_finding
+        if (
+            policy_finding.eligible
+            and policy_finding.remedy == "refund"
+            and policy_finding.maxAmount == 0
+            and order_details.found
+            and order_details.amount is not None
+        ):
+            policy_for_resolution = policy_finding.model_copy(update={"maxAmount": order_details.amount})
+
         raw = await self._run_agent(
             agent_name="Resolution Agent",
             model_deployment=self.settings.large_model_deployment,
@@ -210,7 +224,7 @@ class FoundryAgentClient:
             payload={
                 "intake": intake.model_dump(),
                 "orderDetails": order_details.model_dump(),
-                "policyFinding": policy_finding.model_dump(),
+                "policyFinding": policy_for_resolution.model_dump(),
                 "history": history.model_dump(),
             },
             expected_shape="Recommendation JSON only. Never exceed policyFinding.maxAmount.",
@@ -264,6 +278,15 @@ class FoundryAgentClient:
             "Response Writer Agent": (
                 self.settings.response_writer_agent_name,
                 self.settings.response_writer_agent_version,
+            ),
+            "Order Lookup Agent": (
+                self.settings.order_lookup_agent_name,
+                self.settings.order_lookup_agent_version,
+            ),
+            "History Agent": (self.settings.history_agent_name, self.settings.history_agent_version),
+            "Resolution Agent": (
+                self.settings.resolution_agent_name,
+                self.settings.resolution_agent_version,
             ),
         }
         try:
@@ -330,7 +353,25 @@ class FoundryAgentClient:
         if isinstance(raw, model):
             return raw
         if isinstance(raw, str):
-            raw = json.loads(raw)
+            text = raw.strip()
+            if text.startswith("```"):
+                text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.IGNORECASE)
+            try:
+                raw = json.loads(text)
+            except json.JSONDecodeError:
+                decoder = json.JSONDecoder()
+                for start, character in enumerate(text):
+                    if character != "{":
+                        continue
+                    try:
+                        candidate, _ = decoder.raw_decode(text[start:])
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(candidate, dict):
+                        raw = candidate
+                        break
+                else:
+                    raise ValueError(f"{source} did not return a JSON object: {raw}")
         try:
             return model.model_validate(raw)
         except Exception as exc:  # pragma: no cover - error message path

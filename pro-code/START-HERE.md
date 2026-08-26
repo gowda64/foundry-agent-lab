@@ -296,6 +296,19 @@ python -m contoso_lab.main iteration3 --complaint 4 --auto-approve
 python -m contoso_lab.main iteration3 --complaint 7
 ```
 
+Order Lookup, Policy, and History run concurrently after Intake. The CLI displays all
+six agent stages so the fan-out and fan-in are visible during a demo.
+
+Without `--auto-approve`, an approval-required case stops before Response Writer and
+prints `HUMAN APPROVAL REQUIRED`. Use `--auto-approve` only to demonstrate resuming the
+workflow after that Human node:
+
+```bash
+python -m contoso_lab.main iteration3 --complaint 2
+python -m contoso_lab.main iteration3 --complaint 2 --auto-approve
+python -m contoso_lab.main iteration3 --complaint 4
+```
+
 ## Testing contracts
 
 Start with contract tests before calling live models:

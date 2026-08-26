@@ -23,6 +23,12 @@ Rules:
   maxAmount to $200. Set requiresManagerApproval true when maxAmount exceeds $200.
 - Do not assume delivery timing, purchase amount, fault timing, or any other missing fact.
   If a required fact is absent, return POLICY_UNCLEAR and identify that missing fact.
+- Follow explicit policy cross-references before deciding eligibility. In particular,
+  damage reported after 14 days must be evaluated under section 4 as required by clause
+  3.3; do not stop after finding that clause 3.1 no longer applies.
+- Evaluate every applicable clause in the referenced section. Under clause 4.2, a fault
+  within the first 6 months permits the customer to choose a refund; honor that choice
+  instead of stopping at the repair or replacement options in clause 4.1.
 - Quote the exact clause text you relied on. Do not paraphrase the clause.
 - Set requiresManagerApproval true whenever section 5 applies.
 - If the policy does not clearly cover the situation, set remedy to "none", eligible to

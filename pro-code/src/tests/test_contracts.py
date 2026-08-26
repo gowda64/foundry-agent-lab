@@ -5,8 +5,8 @@ from contoso_lab.data_sources import load_sample_complaints, validate_seed_data_
 from contoso_lab.foundry_client import FoundryAgentClient
 from contoso_lab.iteration1_grounded_advisor import extract_customer_id, extract_order_id
 from contoso_lab.iteration2_first_workflow import run_iteration2_details
-from contoso_lab.iteration3_full_system import approval_required
-from contoso_lab.models import IntakeResult, OrderDetails, PolicyFinding, Recommendation
+from contoso_lab.iteration3_full_system import approval_required, run_iteration3_details
+from contoso_lab.models import HistoryFinding, IntakeResult, OrderDetails, PolicyFinding, Recommendation
 
 
 def test_data_dir_resolves_to_preloaded_seed_data() -> None:
@@ -120,6 +120,108 @@ def test_response_writer_handoff_excludes_internal_policy_fields() -> None:
     assert "clause" not in writer_policy
     assert "requiresManagerApproval" not in writer_policy
     assert reply == "Customer-safe reply"
+
+
+def test_iteration3_runs_lookup_branches_concurrently() -> None:
+    active_branches = 0
+    max_active_branches = 0
+    intake = IntakeResult(
+        category="damaged_item", sentiment="frustrated", urgency=3, orderId="CR-10432",
+        productMentioned="BrewMaster", summary="Damaged BrewMaster.", language="en",
+        needsClarification=False, clarifyingQuestion=None,
+    )
+    order = OrderDetails(
+        orderId="CR-10432", customerId="CUST-8801", customer="Rita", item="BrewMaster",
+        amount=189, orderDate="2026-07-28", deliveryDate="2026-08-02", status="delivered",
+        paymentMethod="visa_ending_4412", daysSinceDelivery=24, found=True,
+    )
+    policy = PolicyFinding(
+        eligible=True, remedy="refund", maxAmount=189, clause="4.2 Refund permitted.",
+        requiresManagerApproval=False, reasoning="Refund permitted.",
+    )
+    history = HistoryFinding(
+        similarCases=[], commonResolution="none found", averageRefund=0,
+        repeatCustomer=False, confidence="low",
+    )
+    recommendation = Recommendation(
+        action="refund", refundAmount=189, rationale="Eligible refund.",
+        requiresApproval=False, confidence="high", customerContextNote=None,
+    )
+
+    async def overlap(result: object) -> object:
+        nonlocal active_branches, max_active_branches
+        active_branches += 1
+        max_active_branches = max(max_active_branches, active_branches)
+        await asyncio.sleep(0)
+        active_branches -= 1
+        return result
+
+    class ParallelClient:
+        async def run_intake(self, complaint_text: str) -> IntakeResult:
+            return intake
+
+        async def lookup_order(self, order_id: str | None) -> OrderDetails:
+            return await overlap(order)  # type: ignore[return-value]
+
+        async def run_policy(self, received_intake: IntakeResult) -> PolicyFinding:
+            return await overlap(policy)  # type: ignore[return-value]
+
+        async def search_history(self, received_intake: IntakeResult, customer_id: str | None) -> HistoryFinding:
+            return await overlap(history)  # type: ignore[return-value]
+
+        async def resolve(self, *args: object) -> Recommendation:
+            return recommendation
+
+        async def write_response(self, *args: object) -> str:
+            return "Final reply"
+
+    result = asyncio.run(run_iteration3_details("complaint", client=ParallelClient()))  # type: ignore[arg-type]
+
+    assert max_active_branches == 3
+    assert result.finalReply == "Final reply"
+
+
+def test_iteration3_halts_before_writer_when_approval_required() -> None:
+    writer_called = False
+    intake = IntakeResult(
+        category="damaged_item", sentiment="frustrated", urgency=3, orderId="CR-10455",
+        productMentioned="Espresso Machine", summary="Damaged $450 machine.", language="en",
+        needsClarification=False, clarifyingQuestion=None,
+    )
+    order = OrderDetails(
+        orderId="CR-10455", customerId="CUST-8824", customer="Aisha", item="Espresso Machine",
+        amount=450, orderDate="2026-08-08", deliveryDate="2026-08-13", status="delivered",
+        paymentMethod="visa_ending_8823", daysSinceDelivery=13, found=True,
+    )
+    policy = PolicyFinding(
+        eligible=True, remedy="refund", maxAmount=450, clause="3.1 Refund permitted.",
+        requiresManagerApproval=True, reasoning="High-value refund.",
+    )
+    history = HistoryFinding(
+        similarCases=[], commonResolution="none found", averageRefund=0,
+        repeatCustomer=False, confidence="low",
+    )
+    recommendation = Recommendation(
+        action="refund", refundAmount=450, rationale="Eligible high-value refund.",
+        requiresApproval=True, confidence="high", customerContextNote=None,
+    )
+
+    class ApprovalClient:
+        async def run_intake(self, complaint_text: str) -> IntakeResult: return intake
+        async def lookup_order(self, order_id: str | None) -> OrderDetails: return order
+        async def run_policy(self, received_intake: IntakeResult) -> PolicyFinding: return policy
+        async def search_history(self, received_intake: IntakeResult, customer_id: str | None) -> HistoryFinding: return history
+        async def resolve(self, *args: object) -> Recommendation: return recommendation
+        async def write_response(self, *args: object) -> str:
+            nonlocal writer_called
+            writer_called = True
+            return "Must not be written"
+
+    result = asyncio.run(run_iteration3_details("complaint", client=ApprovalClient()))  # type: ignore[arg-type]
+
+    assert result.approvalRequired is True
+    assert result.finalReply is None
+    assert writer_called is False
 
 
 def test_order_and_customer_extraction_from_complaint() -> None:

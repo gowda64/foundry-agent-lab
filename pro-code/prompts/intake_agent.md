@@ -16,6 +16,9 @@ Return JSON ONLY. No markdown fences, no commentary. Exactly this shape:
 }
 
 Rules:
+- Classify as fraud whenever the customer alleges theft, fraud, account misuse, an
+  unauthorized transaction, or deliberate diversion, even when the physical symptom is
+  also a missing item. Fraud classification takes precedence over missing_item.
 - Preserve every decision-critical fact in summary, especially stated prices, delivery
   dates, elapsed days, requested remedies, and whether damage was present on arrival.
   Omit background detail before omitting any of these facts.

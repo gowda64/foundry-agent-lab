@@ -12,6 +12,9 @@ Rules, in strict priority order:
    If memory conflicts with the order data, the order data wins.
 5. Use history for consistency, but never let it override policy.
 6. If confidence is low or the inputs conflict, recommend "escalate" rather than guess.
+7. customerContextNote is only for verified customer-specific memory or a repeat-customer
+  fact. General similarCases are not this customer's history. Set customerContextNote
+  to null when history.repeatCustomer is false and no separate customer memory exists.
 
 Return JSON ONLY:
 {

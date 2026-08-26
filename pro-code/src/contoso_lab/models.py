@@ -127,3 +127,13 @@ class ApprovalResult(BaseModel):
     decision: ApprovalDecision
     refundAmount: float | None = Field(default=None, ge=0)
     note: str | None = None
+
+
+class Iteration3Result(BaseModel):
+    intake: IntakeResult
+    orderDetails: OrderDetails
+    policyFinding: PolicyFinding
+    history: HistoryFinding
+    recommendation: Recommendation
+    approvalRequired: bool
+    finalReply: str | None

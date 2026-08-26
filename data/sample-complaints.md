@@ -1,6 +1,6 @@
 ### 1 — Damaged item, straightforward, under threshold
 customerId: CUST-8801
-"I ordered the BrewMaster coffee machine, order CR-10432, and it turned up last week with the side panel completely smashed. The box was fine so it must have been packed like that. I'd like my money back please."
+"I ordered the BrewMaster coffee machine, order CR-10432, and it was delivered 24 days ago with the side panel completely smashed. The box was fine so it must have been packed like that. I'd like my money back please."
 
 ### 2 — High value, requires approval
 customerId: CUST-8824
