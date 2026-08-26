@@ -18,7 +18,15 @@ Category = Literal[
 Sentiment = Literal["calm", "frustrated", "angry"]
 Confidence = Literal["high", "medium", "low"]
 Remedy = Literal["refund", "replacement", "repair", "store_credit", "exchange", "none"]
-Action = Literal["refund", "replace", "repair", "store_credit", "escalate", "decline"]
+Action = Literal[
+    "refund",
+    "replace",
+    "exchange",
+    "repair",
+    "store_credit",
+    "escalate",
+    "decline",
+]
 ApprovalDecision = Literal["approve", "reject", "modify"]
 
 
@@ -43,7 +51,7 @@ class IntakeResult(BaseModel):
 class PolicyFinding(BaseModel):
     eligible: bool
     remedy: Remedy
-    maxAmount: float = Field(ge=0)
+    maxAmount: float | None = Field(default=None, ge=0)
     clause: str
     requiresManagerApproval: bool
     reasoning: str = Field(min_length=1, max_length=300)

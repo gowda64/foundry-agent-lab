@@ -1,25 +1,48 @@
 from __future__ import annotations
 
 import json
+from contextlib import AsyncExitStack
 from typing import Any, Protocol, TypeVar
 
+from agent_framework import Agent, MCPStreamableHTTPTool
+from agent_framework.foundry import FoundryChatClient
+from azure.identity import AzureCliCredential
+from httpx import AsyncClient, Timeout
 from pydantic import BaseModel
 
 from .config import Settings
 from .errors import require_configured
-from .models import ApprovalResult, HistoryFinding, IntakeResult, OrderDetails, PolicyFinding, Recommendation
+from .models import (
+    ApprovalResult,
+    HistoryFinding,
+    IntakeResult,
+    OrderDetails,
+    PolicyFinding,
+    Recommendation,
+)
+
 
 TModel = TypeVar("TModel", bound=BaseModel)
+McpEndpoint = tuple[str, str]
 
 
 class ContosoFoundryClient(Protocol):
-    """Boundary between lab orchestration code and Foundry-hosted agents/tools."""
+    """Boundary between orchestration code and Foundry agents."""
 
-    async def run_complaint_advisor(self, complaint_text: str) -> str: ...
+    async def run_complaint_advisor(
+        self,
+        complaint_text: str,
+    ) -> str: ...
 
-    async def run_intake(self, complaint_text: str) -> IntakeResult: ...
+    async def run_intake(
+        self,
+        complaint_text: str,
+    ) -> IntakeResult: ...
 
-    async def run_policy(self, intake: IntakeResult) -> PolicyFinding: ...
+    async def run_policy(
+        self,
+        intake: IntakeResult,
+    ) -> PolicyFinding: ...
 
     async def write_response(
         self,
@@ -29,9 +52,16 @@ class ContosoFoundryClient(Protocol):
         recommendation: Recommendation | None = None,
     ) -> str: ...
 
-    async def lookup_order(self, order_id: str | None) -> OrderDetails: ...
+    async def lookup_order(
+        self,
+        order_id: str | None,
+    ) -> OrderDetails: ...
 
-    async def search_history(self, intake: IntakeResult, customer_id: str | None) -> HistoryFinding: ...
+    async def search_history(
+        self,
+        intake: IntakeResult,
+        customer_id: str | None,
+    ) -> HistoryFinding: ...
 
     async def resolve(
         self,
@@ -41,73 +71,93 @@ class ContosoFoundryClient(Protocol):
         history: HistoryFinding,
     ) -> Recommendation: ...
 
-    async def request_approval(self, recommendation: Recommendation, order_details: OrderDetails) -> ApprovalResult: ...
+    async def request_approval(
+        self,
+        recommendation: Recommendation,
+        order_details: OrderDetails,
+    ) -> ApprovalResult: ...
 
 
 class FoundryAgentClient:
-    """Adapter placeholder for Microsoft Agent Framework + Foundry-hosted agents.
-
-    Keep all SDK-specific code in this file. The iteration files stay
-    orchestration-only so the lab clearly separates:
-
-    - agent contracts: models.py
-    - agent/tool transport: foundry_client.py
-    - workflow shape: iteration1/2/3 files
-
-    Helpful references while filling in TODOs:
-
-    - Microsoft Learn — Foundry provider:
-      https://learn.microsoft.com/en-us/agent-framework/agents/providers/microsoft-foundry
-    - Microsoft Learn — Tools overview:
-      https://learn.microsoft.com/en-us/agent-framework/agents/tools/
-    - Python samples:
-      https://github.com/microsoft/agent-framework/tree/main/python/samples/01-get-started
-    - First Foundry agent sample:
-      https://github.com/microsoft/agent-framework/blob/main/python/samples/01-get-started/01_hello_agent.py
-    - Function tool sample:
-      https://github.com/microsoft/agent-framework/blob/main/python/samples/01-get-started/02_add_tools.py
-    """
+    """Microsoft Agent Framework adapter for the Contoso lab."""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
-        self.project_endpoint = require_configured(settings.foundry_project_endpoint, "FOUNDRY_PROJECT_ENDPOINT")
-        self.knowledge_base = settings.foundry_iq_knowledge_base_id or settings.foundry_iq_knowledge_base_name
+        self.project_endpoint = require_configured(
+            settings.foundry_project_endpoint,
+            "FOUNDRY_PROJECT_ENDPOINT",
+        )
 
-    async def run_complaint_advisor(self, complaint_text: str) -> str:
-        """Call the single-agent Complaint Advisor for Iteration 1.
-
-        This method intentionally keeps Iteration 1 as one grounded agent. Do not
-        implement this by chaining Intake + Policy + Response Writer; that split
-        belongs to Iteration 2.
-        """
+    async def run_complaint_advisor(
+        self,
+        complaint_text: str,
+    ) -> str:
         raw = await self._run_agent(
             agent_name="Complaint Advisor",
             model_deployment=self.settings.large_model_deployment,
             instructions_file="complaint_advisor.md",
             payload={
                 "complaintText": complaint_text,
-                "knowledgeBase": self.knowledge_base,
-                "requiredSources": ["returns-policy.md", "tone-of-voice.md"],
+                "requiredSources": [
+                    "returns-policy.md",
+                    "tone-of-voice.md",
+                ],
             },
-            expected_shape="Plain text with STEP 1 — UNDERSTAND, STEP 2 — POLICY VERDICT, and STEP 3 — DRAFT REPLY.",
+            expected_shape=(
+                "Plain text with STEP 1 - UNDERSTAND, "
+                "STEP 2 - POLICY VERDICT, and "
+                "STEP 3 - DRAFT REPLY."
+            ),
+            mcp_endpoints=(
+                (
+                    "returns_policy",
+                    require_configured(
+                        self.settings.returns_policy_mcp_endpoint,
+                        "RETURNS_POLICY_MCP_ENDPOINT",
+                    ),
+                ),
+                (
+                    "tone_of_voice",
+                    require_configured(
+                        self.settings.tone_of_voice_mcp_endpoint,
+                        "TONE_OF_VOICE_MCP_ENDPOINT",
+                    ),
+                ),
+            ),
         )
+
         if not isinstance(raw, str):
-            raise TypeError("Complaint Advisor must return the three-step plain-text advisor response")
+            raise TypeError(
+                "Complaint Advisor must return plain text"
+            )
+
         return raw
 
-    async def run_intake(self, complaint_text: str) -> IntakeResult:
-        """Call the Intake Agent and validate the JSON contract."""
+    async def run_intake(
+        self,
+        complaint_text: str,
+    ) -> IntakeResult:
         raw = await self._run_agent(
             agent_name="Intake Agent",
             model_deployment=self.settings.small_model_deployment,
             instructions_file="intake_agent.md",
             payload={"complaintText": complaint_text},
-            expected_shape="IntakeResult JSON only; no markdown fences; no prose.",
+            expected_shape=(
+                "IntakeResult JSON only; "
+                "no markdown fences; no prose."
+            ),
         )
-        return self._validate_json_contract(raw, IntakeResult, "Intake Agent")
 
-    async def run_policy(self, intake: IntakeResult) -> PolicyFinding:
-        """Call the Policy Agent grounded in Foundry IQ / agent knowledge."""
+        return self._validate_json_contract(
+            raw,
+            IntakeResult,
+            "Intake Agent",
+        )
+
+    async def run_policy(
+        self,
+        intake: IntakeResult,
+    ) -> PolicyFinding:
         raw = await self._run_agent(
             agent_name="Policy Agent",
             model_deployment=self.settings.small_model_deployment,
@@ -115,12 +165,28 @@ class FoundryAgentClient:
             payload={
                 "category": intake.category,
                 "summary": intake.summary,
-                "knowledgeBase": self.knowledge_base,
                 "requiredSource": "returns-policy.md",
             },
-            expected_shape="PolicyFinding JSON only, with exact clause text from returns-policy.md.",
+            expected_shape=(
+                "PolicyFinding JSON only, with exact clause text "
+                "retrieved from returns-policy.md."
+            ),
+            mcp_endpoints=(
+                (
+                    "returns_policy",
+                    require_configured(
+                        self.settings.returns_policy_mcp_endpoint,
+                        "RETURNS_POLICY_MCP_ENDPOINT",
+                    ),
+                ),
+            ),
         )
-        return self._validate_json_contract(raw, PolicyFinding, "Policy Agent")
+
+        return self._validate_json_contract(
+            raw,
+            PolicyFinding,
+            "Policy Agent",
+        )
 
     async def write_response(
         self,
@@ -129,7 +195,6 @@ class FoundryAgentClient:
         order_details: OrderDetails | None = None,
         recommendation: Recommendation | None = None,
     ) -> str:
-        """Call the Response Writer Agent grounded in the tone guide."""
         raw = await self._run_agent(
             agent_name="Response Writer Agent",
             model_deployment=self.settings.large_model_deployment,
@@ -137,53 +202,104 @@ class FoundryAgentClient:
             payload={
                 "intake": intake.model_dump(),
                 "policyFinding": policy_finding.model_dump(),
-                "orderDetails": order_details.model_dump() if order_details else None,
-                "recommendation": recommendation.model_dump() if recommendation else None,
-                "knowledgeBase": self.knowledge_base,
+                "orderDetails": (
+                    order_details.model_dump()
+                    if order_details
+                    else None
+                ),
+                "recommendation": (
+                    recommendation.model_dump()
+                    if recommendation
+                    else None
+                ),
                 "requiredSource": "tone-of-voice.md",
             },
-            expected_shape="Plain customer-facing email text, 120-180 words, no internal references.",
+            expected_shape=(
+                "Plain customer-facing email text, "
+                "120-180 words, with no internal references."
+            ),
+            mcp_endpoints=(
+                (
+                    "tone_of_voice",
+                    require_configured(
+                        self.settings.tone_of_voice_mcp_endpoint,
+                        "TONE_OF_VOICE_MCP_ENDPOINT",
+                    ),
+                ),
+            ),
         )
+
         if not isinstance(raw, str):
-            raise TypeError("Response Writer Agent must return plain text")
+            raise TypeError(
+                "Response Writer Agent must return plain text"
+            )
+
         return raw
 
-    async def lookup_order(self, order_id: str | None) -> OrderDetails:
-        """Call the Foundry order lookup tool.
-
-        TODO:
-        1. Upload `data/orders.csv` to Foundry IQ OR expose an approved order API
-           through a Foundry tool / MCP server / Logic App.
-        2. Implement `_call_foundry_tool(...)` so this method calls that tool.
-        3. Ensure unknown order IDs return `found:false` and all business fields
-           null. The `OrderDetails` model enforces this.
-        """
-        raw = await self._call_foundry_tool(
-            tool_name=self.settings.order_lookup_tool_name,
-            arguments={"orderId": order_id},
-            source_hint="orders.csv should be uploaded to Foundry IQ or exposed through this Foundry tool.",
+    async def lookup_order(
+        self,
+        order_id: str | None,
+    ) -> OrderDetails:
+        raw = await self._run_agent(
+            agent_name="Order Lookup Agent",
+            model_deployment=self.settings.small_model_deployment,
+            instructions_file="order_lookup_agent.md",
+            payload={"orderId": order_id},
+            expected_shape=(
+                "OrderDetails JSON only. Retrieve the order from "
+                "the orders knowledge base. Never invent order data."
+            ),
+            mcp_endpoints=(
+                (
+                    "orders",
+                    require_configured(
+                        self.settings.orders_mcp_endpoint,
+                        "ORDERS_MCP_ENDPOINT",
+                    ),
+                ),
+            ),
         )
-        return self._validate_json_contract(raw, OrderDetails, "Order Lookup Tool")
 
-    async def search_history(self, intake: IntakeResult, customer_id: str | None) -> HistoryFinding:
-        """Call the Foundry history search tool.
+        return self._validate_json_contract(
+            raw,
+            OrderDetails,
+            "Order Lookup Agent",
+        )
 
-        TODO:
-        1. Upload `data/past-tickets.csv` to Foundry IQ OR expose a support-ticket
-           search service through a Foundry tool / MCP server / Logic App.
-        2. Return at most 3 similar cases.
-        3. Match on category and product type, not on customer name.
-        """
-        raw = await self._call_foundry_tool(
-            tool_name=self.settings.history_search_tool_name,
-            arguments={
+    async def search_history(
+        self,
+        intake: IntakeResult,
+        customer_id: str | None,
+    ) -> HistoryFinding:
+        raw = await self._run_agent(
+            agent_name="History Agent",
+            model_deployment=self.settings.small_model_deployment,
+            instructions_file="history_agent.md",
+            payload={
                 "category": intake.category,
                 "summary": intake.summary,
                 "customerId": customer_id,
             },
-            source_hint="past-tickets.csv should be uploaded to Foundry IQ or exposed through this Foundry tool.",
+            expected_shape=(
+                "HistoryFinding JSON only. Return no more than "
+                "three similar cases from the ticket history."
+            ),
+            mcp_endpoints=(
+                (
+                    "past_tickets",
+                    require_configured(
+                        self.settings.past_tickets_mcp_endpoint,
+                        "PAST_TICKETS_MCP_ENDPOINT",
+                    ),
+                ),
+            ),
         )
-        return self._validate_json_contract(raw, HistoryFinding, "History Search Tool")
+
+        return self._validate_json_contract(
+            raw,
+            HistoryFinding,
+            "History Agent",
+        )
 
     async def resolve(
         self,
@@ -192,7 +308,6 @@ class FoundryAgentClient:
         policy_finding: PolicyFinding,
         history: HistoryFinding,
     ) -> Recommendation:
-        """Call the Resolution Agent and validate its recommendation."""
         raw = await self._run_agent(
             agent_name="Resolution Agent",
             model_deployment=self.settings.large_model_deployment,
@@ -203,29 +318,40 @@ class FoundryAgentClient:
                 "policyFinding": policy_finding.model_dump(),
                 "history": history.model_dump(),
             },
-            expected_shape="Recommendation JSON only. Never exceed policyFinding.maxAmount.",
+            expected_shape=(
+                "Recommendation JSON only. "
+                "Never exceed policyFinding.maxAmount."
+            ),
         )
-        return self._validate_json_contract(raw, Recommendation, "Resolution Agent")
 
-    async def request_approval(self, recommendation: Recommendation, order_details: OrderDetails) -> ApprovalResult:
-        """Call the human approval tool.
+        return self._validate_json_contract(
+            raw,
+            Recommendation,
+            "Resolution Agent",
+        )
 
-        TODO:
-        1. For the lab, this can be a lightweight Foundry tool that returns
-           `{decision: approve|reject|modify, refundAmount?: number, note?: string}`.
-        2. In a real project, back this with Teams approvals, Logic Apps, a service
-           desk workflow, or another auditable human approval system.
-        3. Keep approval mandatory for refunds over $200 and suspected fraud.
-        """
+    async def request_approval(
+        self,
+        recommendation: Recommendation,
+        order_details: OrderDetails,
+    ) -> ApprovalResult:
         raw = await self._call_foundry_tool(
             tool_name="human-approval",
             arguments={
                 "recommendation": recommendation.model_dump(),
                 "orderDetails": order_details.model_dump(),
             },
-            source_hint="Wire this to your workshop approval channel, Logic App, Teams approval, or equivalent Foundry tool.",
+            source_hint=(
+                "Wire this to a Logic App, Teams approval, "
+                "or equivalent Foundry tool."
+            ),
         )
-        return self._validate_json_contract(raw, ApprovalResult, "Human Approval Tool")
+
+        return self._validate_json_contract(
+            raw,
+            ApprovalResult,
+            "Human Approval Tool",
+        )
 
     async def _run_agent(
         self,
@@ -234,102 +360,157 @@ class FoundryAgentClient:
         instructions_file: str,
         payload: dict[str, Any],
         expected_shape: str,
-    ) -> Any:
-        """TODO: create or call a Foundry-hosted Agent Framework agent.
-
-        Recommended implementation path for this lab:
-
-        1. Read the prompt:
-
-           instructions = (self.settings.prompts_dir / instructions_file).read_text()
-
-        2. Build a Foundry chat client and Agent:
-
-           from agent_framework import Agent
-           from agent_framework.foundry import FoundryChatClient
-           from azure.identity import AzureCliCredential
-
-           client = FoundryChatClient(
-               project_endpoint=self.project_endpoint,
-               model=model_deployment,
-               credential=AzureCliCredential(),
-           )
-
-           agent = Agent(
-               client=client,
-               name=agent_name,
-               instructions=instructions,
-           )
-
-        3. Send a strict payload. For JSON agents, include the expected output
-           shape in the user message:
-
-           message = json.dumps({
-               "task": agent_name,
-               "expectedOutput": expected_shape,
-               "input": payload,
-           })
-
-           result = await agent.run(message)
-
-        4. Convert the result to text/dict according to the current SDK response
-           shape. Then parse JSON for structured agents:
-
-           text = str(result)
-           raw = json.loads(text)
-           return raw
-
-        5. If you use service-managed Prompt/Hosted Agents instead of app-owned
-           `Agent(client=FoundryChatClient(...))`, keep the public method
-           signatures in this adapter the same and swap only this method.
-
-        Do not read `data/orders.csv`, `data/past-tickets.csv`, or policy files as
-        runtime databases here. Those files are seed assets for Foundry IQ/tools.
-        """
-        _ = (agent_name, model_deployment, instructions_file, payload, expected_shape)
-        raise NotImplementedError(
-            "TODO: wire Microsoft Agent Framework here. See pro-code/START-HERE.md#if-you-get-stuck "
-            f"and implement _run_agent for {agent_name}."
+        mcp_endpoints: tuple[McpEndpoint, ...] = (),
+    ) -> str:
+        instructions_path = (
+            self.settings.prompts_dir / instructions_file
         )
 
-    async def _call_foundry_tool(self, tool_name: str, arguments: dict[str, Any], source_hint: str) -> Any:
-        """TODO: call a Foundry tool, MCP tool, Logic App, or API connector.
+        if not instructions_path.is_file():
+            raise FileNotFoundError(
+                f"Prompt file was not found: {instructions_path}"
+            )
 
-        If you implement app-owned Python tools with Agent Framework, use the
-        official function-tool pattern:
+        instructions = instructions_path.read_text(
+            encoding="utf-8"
+        )
 
-            from typing import Annotated
-            from agent_framework import tool
-            from pydantic import Field
+        credential = AzureCliCredential()
 
-            @tool(approval_mode="never_require")
-            def contoso_order_lookup(
-                order_id: Annotated[str, Field(description="Order ID, e.g. CR-10432")],
-            ) -> dict:
-                # In a real project, call the approved order API here.
-                ...
+        client = FoundryChatClient(
+            project_endpoint=self.project_endpoint,
+            model=model_deployment,
+            credential=credential,
+        )
 
-        Then attach the tool when creating the agent:
+        agent = Agent(
+            client=client,
+            name=agent_name,
+            instructions=instructions,
+        )
 
-            agent = Agent(..., tools=[contoso_order_lookup])
+        message = json.dumps(
+            {
+                "task": agent_name,
+                "expectedOutput": expected_shape,
+                "input": payload,
+            },
+            ensure_ascii=False,
+        )
 
-        For this lab, tools can read from a Foundry IQ-backed source configured in
-        the portal. In a real project, tools should front enterprise systems.
-        """
-        _ = (tool_name, arguments, source_hint)
+        if not mcp_endpoints:
+            result = await agent.run(message)
+            return self._extract_response_text(
+                result.text,
+                agent_name,
+            )
+
+        search_token = credential.get_token(
+            "https://search.azure.com/.default"
+        ).token
+
+        async with AsyncExitStack() as stack:
+            tools: list[MCPStreamableHTTPTool] = []
+
+            for label, endpoint in mcp_endpoints:
+                http_client = await stack.enter_async_context(
+                    AsyncClient(
+                        headers={
+                            "Authorization": (
+                                f"Bearer {search_token}"
+                            )
+                        },
+                        follow_redirects=True,
+                        timeout=Timeout(
+                            timeout=120.0,
+                            read=300.0,
+                        ),
+                    )
+                )
+
+                mcp_tool = MCPStreamableHTTPTool(
+                    name=label,
+                    description=(
+                        "Retrieve grounded information from "
+                        f"the {label.replace('_', ' ')} "
+                        "knowledge base."
+                    ),
+                    url=endpoint,
+                    tool_name_prefix=label,
+                    allowed_tools=["knowledge_base_retrieve"],
+                    approval_mode="never_require",
+                    load_prompts=False,
+                    request_timeout=120,
+                    http_client=http_client,
+                )
+
+                await stack.enter_async_context(mcp_tool)
+                tools.append(mcp_tool)
+
+            result = await agent.run(
+                message,
+                tools=tools,
+            )
+
+        return self._extract_response_text(
+            result.text,
+            agent_name,
+        )
+
+    async def _call_foundry_tool(
+        self,
+        tool_name: str,
+        arguments: dict[str, Any],
+        source_hint: str,
+    ) -> Any:
+        _ = arguments
+
         raise NotImplementedError(
             "TODO: call the registered Foundry tool here. "
-            f"Tool: {tool_name}. {source_hint} Do not read repo CSV files at runtime."
+            f"Tool: {tool_name}. {source_hint}"
         )
 
     @staticmethod
-    def _validate_json_contract(raw: Any, model: type[TModel], source: str) -> TModel:
-        """Validate an agent/tool response against a strict Pydantic contract."""
+    def _extract_response_text(
+        text: str | None,
+        source: str,
+    ) -> str:
+        if not text or not text.strip():
+            raise ValueError(
+                f"{source} returned an empty response"
+            )
+
+        cleaned = text.strip()
+
+        if cleaned.startswith("```") and cleaned.endswith("```"):
+            lines = cleaned.splitlines()
+
+            if len(lines) >= 3:
+                cleaned = "\n".join(lines[1:-1]).strip()
+
+        return cleaned
+
+    @staticmethod
+    def _validate_json_contract(
+        raw: Any,
+        model: type[TModel],
+        source: str,
+    ) -> TModel:
         if isinstance(raw, model):
             return raw
+
         if isinstance(raw, str):
-            raw = json.loads(raw)
+            try:
+                raw = json.loads(raw)
+            except json.JSONDecodeError as exc:
+                raise ValueError(
+                    f"{source} returned invalid JSON: {raw}"
+                ) from exc
+
         try:
             return model.model_validate(raw)
-        except Exception as exc:  # pragma: no cover - error message path
-            raise ValueError(f"{source} returned invalid {model.__name__}: {raw}") from exc
+        except Exception as exc:
+            raise ValueError(
+                f"{source} returned invalid "
+                f"{model.__name__}: {raw}"
+            ) from exc
