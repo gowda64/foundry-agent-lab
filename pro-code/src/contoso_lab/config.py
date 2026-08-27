@@ -23,6 +23,7 @@ class Settings(BaseModel):
     """
 
     foundry_project_endpoint: str | None = None
+    foundry_iq_mcp_endpoint: str | None = None
     small_model_deployment: str = "gpt-4o-mini"
     large_model_deployment: str = "gpt-4o"
     foundry_iq_knowledge_base_id: str | None = None
@@ -51,6 +52,7 @@ def get_settings() -> Settings:
     load_dotenv(_PRO_CODE_ROOT / ".env")
     return Settings(
         foundry_project_endpoint=os.getenv("FOUNDRY_PROJECT_ENDPOINT"),
+        foundry_iq_mcp_endpoint=os.getenv("FOUNDRY_IQ_MCP_ENDPOINT"),
         small_model_deployment=os.getenv("SMALL_MODEL_DEPLOYMENT", "gpt-4o-mini"),
         large_model_deployment=os.getenv("LARGE_MODEL_DEPLOYMENT", "gpt-4o"),
         foundry_iq_knowledge_base_id=os.getenv("FOUNDRY_IQ_KNOWLEDGE_BASE_ID"),

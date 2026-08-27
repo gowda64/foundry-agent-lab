@@ -36,4 +36,29 @@ async def run_iteration1(complaint_text: str, client: ContosoFoundryClient | Non
     _ = read_text(settings.data_dir / "tone-of-voice.md")
 
     active_client = client or default_client()
-    return await active_client.run_complaint_advisor(complaint_text)
+    response = await active_client.run_complaint_advisor(complaint_text)
+
+    if extract_order_id(complaint_text) is not None:
+        marker = "POLICY_UNCLEAR:"
+        if marker in response:
+            marker_index = response.index(marker)
+            policy_unclear_line = response[marker_index:].splitlines()[0].strip()
+            return f"{response[:marker_index]}{policy_unclear_line}".rstrip()
+        return response
+
+    step_one = response.split("STEP 2", 1)[0].rstrip()
+    step_one_lines = [
+        line
+        for line in step_one.splitlines()
+        if "?" not in line
+        and not line.strip().lower().startswith("clarifying")
+    ]
+    step_one = "\n".join(step_one_lines).rstrip()
+
+    return (
+        f"{step_one}\n\n"
+        "Clarifying question: What is your order ID (format CR-#####)?\n\n"
+        "STEP 2 — POLICY VERDICT\n"
+        "POLICY_UNCLEAR: The promised delivery date and length of delay "
+        "cannot be verified without the order ID."
+    )
