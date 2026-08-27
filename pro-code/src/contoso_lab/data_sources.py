@@ -6,6 +6,7 @@ from pathlib import Path
 _COMPLAINT_HEADING = re.compile(r"^###\s+(?P<number>\d+)\s+—\s+(?P<title>.+)$")
 _CUSTOMER_ID = re.compile(r"^customerId:\s*(?P<customer_id>\S+)\s*$")
 _QUOTED_BLOCK = re.compile(r'"(?P<text>.*)"', re.DOTALL)
+_TEST_CONTEXT = re.compile(r"\*\((?P<text>Test .+?)\)\*", re.DOTALL)
 
 REQUIRED_SEED_FILES = [
     "returns-policy.md",
@@ -64,8 +65,15 @@ def load_sample_complaints(data_dir: Path) -> dict[str, str]:
         body = "\n".join(body_lines).strip()
         quoted = _QUOTED_BLOCK.search(body)
         complaint = quoted.group("text").strip() if quoted else body
+        test_context = _TEST_CONTEXT.search(body)
+
         prefix = f"customerId: {customer_id}\n" if customer_id else ""
-        cases[current_number] = f"{prefix}{complaint}".strip()
+        context = (
+            f"\ntestContext: {test_context.group('text').strip()}"
+            if test_context
+            else ""
+        )
+        cases[current_number] = f"{prefix}{complaint}{context}".strip()
 
     for line in content.splitlines():
         heading = _COMPLAINT_HEADING.match(line)

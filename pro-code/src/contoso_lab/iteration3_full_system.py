@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import cast
 
 from .foundry_client import ContosoFoundryClient
 from .iteration1_grounded_advisor import default_client, extract_customer_id
@@ -77,11 +78,19 @@ async def run_iteration3(
     active_client = client or default_client()
     intake = await run_intake(complaint_text, active_client)
 
-    order_details, policy_finding, history = await asyncio.gather(
+    parallel_results = await asyncio.gather(
         run_order_lookup(intake, active_client),
         run_policy(intake, active_client),
         run_history(intake, complaint_text, active_client),
+        return_exceptions=True,
     )
+    for result in parallel_results:
+        if isinstance(result, BaseException):
+            raise result
+
+    order_details = cast(OrderDetails, parallel_results[0])
+    policy_finding = cast(PolicyFinding, parallel_results[1])
+    history = cast(HistoryFinding, parallel_results[2])
 
     recommendation = await run_resolution(intake, order_details, policy_finding, history, active_client)
 
